@@ -1420,6 +1420,12 @@ function tensor_product(λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}
   cached = _get_tensor_cache(DT, key)
   cached !== nothing && return cached
 
+  if DT <: ProductDynkinType
+    result = _tensor_product_factorwise(λ, μ)
+    _set_tensor_cache!(key, result)
+    return result
+  end
+
   # Brauer–Klimyk: decompose the smaller rep via Freudenthal (dominant only),
   # then expand orbits on-the-fly in BK. This avoids materializing the
   # full weight system (e.g. 5M weights for E₈).
@@ -1431,6 +1437,43 @@ function tensor_product(λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}
 
   _set_tensor_cache!(key, result)
   return result
+end
+
+# An irreducible representation of a product is an external tensor product, so
+# its tensor products are determined by those for the factors.
+function _tensor_product_factorwise(
+  λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}
+) where {DT<:ProductDynkinType,R}
+  terms = _factorwise_terms(DT, Vector{Int}(λ.vec), Vector{Int}(μ.vec))
+  result = Dict{WeightLatticeElem{DT,R},Int}()
+  for (ν, m) in terms
+    result[WeightLatticeElem{DT,R}(SVector{R,Int}(ν))] = m
+  end
+  return WeylCharacter{DT,R}(result)
+end
+
+# Compiled once, and not for every product type.
+function _factorwise_terms(@nospecialize(DT::Type), a::Vector{Int}, b::Vector{Int})
+  terms = [Int[] => 1]
+  offset = 0
+  for F in DT.parameters[1].parameters
+    range = (offset + 1):(offset + rank(F)::Int)
+    factor = _coordinate_terms(F, a[range], b[range])::Vector{Pair{Vector{Int},Int}}
+    terms = [
+      vcat(ν, κ) => Base.checked_mul(m, n) for (ν, m) in terms for (κ, n) in factor
+    ]
+    offset = last(range)
+  end
+  return terms
+end
+
+function _coordinate_terms(::Type{F}, a::Vector{Int}, b::Vector{Int}) where {F}
+  V = tensor_product(WeightLatticeElem(F, a), WeightLatticeElem(F, b))
+  terms = Pair{Vector{Int},Int}[]
+  for (λ, m) in V.terms
+    push!(terms, Vector{Int}(λ.vec) => m)
+  end
+  return terms
 end
 
 """
