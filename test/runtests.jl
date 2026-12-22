@@ -514,7 +514,16 @@ end
   @test dc_G2 == [1, 2]  # G2 self-dual; highest short root of G2∨ has coefficients [1,2]
 
   dc_F4 = dual_coxeter_coefficients(TypeF4)
-  @test dc_F4 == [1, 2, 3, 2]  # F4 self-dual; highest short root coefficients [1,2,3,2]
+  @test dc_F4 == [2, 3, 2, 1]  # F4∨ is F4 with the nodes reversed
+
+  # They are the coefficients of the coroot of the highest root
+  for DT in (
+    TypeA{4}, TypeB{2}, TypeB{4}, TypeC{2}, TypeC{4}, TypeD{5}, TypeE{6}, TypeE{7},
+    TypeE{8}, TypeF4, TypeG2,
+  )
+    @test dual_coxeter_coefficients(DT) ==
+      coefficients(last(positive_coroots(RootSystem(DT))))
+  end
 
   # Coxeter number: h = 1 + ∑ cᵢ
   h_A1 = coxeter_number(TypeA{1})
@@ -558,7 +567,7 @@ end
   @test h_star_G2 == 4  # 1 + 1 + 2 = 4
 
   h_star_F4 = dual_coxeter_number(TypeF4)
-  @test h_star_F4 == 9  # 1 + 1+2+3+2 = 9
+  @test h_star_F4 == 9  # 1 + 2+3+2+1 = 9
 
   # Degrees of fundamental invariants
   deg_A2 = degrees_fundamental_invariants(TypeA{2})
