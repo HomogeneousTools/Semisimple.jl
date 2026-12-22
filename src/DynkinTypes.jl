@@ -340,8 +340,6 @@ function parse_dynkin_type(s::AbstractString)
   factors = DataType[]
   for part in split(stripped, r"[x×]")
     factor = strip(part)
-    isempty(factor) && continue
-
     m = match(r"^([A-Ga-g])(\d+)$", factor)
     m === nothing && throw(
       ArgumentError(
@@ -356,7 +354,6 @@ function parse_dynkin_type(s::AbstractString)
     )
   end
 
-  isempty(factors) && throw(ArgumentError("no Dynkin type factors found in \"$s\""))
   return _combine_dynkin_factors(factors)
 end
 
