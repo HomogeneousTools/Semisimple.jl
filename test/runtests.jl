@@ -180,6 +180,7 @@ end
     @test first.(sum_pairs) == [ω1, ω2]
     @test last.(sum_pairs) == [1, 1]
     @test sum_pairs == [ω1 => 1, ω2 => 1]
+    @test collect(V) isa Vector{Pair{typeof(ω1),Int}}
     @test sprint(show, WeylCharacter(TypeA{2})) == "0"
     @test sprint(show, V) == "A2(1, 0)"
     @test sprint(show, -V) == "-A2(1, 0)"

@@ -242,6 +242,7 @@ end
 
 Base.iterate(V::WeylCharacter, args...) = iterate(V.terms, args...)
 Base.length(V::WeylCharacter) = length(V.terms)
+Base.eltype(::Type{WeylCharacter{DT,R}}) where {DT,R} = Pair{WeightLatticeElem{DT,R},Int}
 Base.pairs(V::WeylCharacter) = pairs(V.terms)
 Base.keys(V::WeylCharacter) = keys(V.terms)
 Base.values(V::WeylCharacter) = values(V.terms)
