@@ -1653,6 +1653,20 @@ end
     normalize_lr(d) = Dict(Tuple(k) => v for (k, v) in d)
     @test normalize_lr(Semisimple._lr_coefficients([1], [1, 0], 3)) ==
       normalize_lr(Semisimple._lr_coefficients([1, 0, 0], [1], 3))
+
+    # A partition with more than n parts gives the zero representation of GL(n)
+    @test isempty(Semisimple._lr_coefficients([1, 0], [1, 1, 1], 2))
+
+    # Larger weights, with multiplicities above 1
+    for (a, b) in [([2, 2, 2, 2], [2, 1, 1, 2]), ([0, 3, 0, 1], [4, 0, 2, 0])]
+      λ, μ = WeightLatticeElem(TypeA{4}, a), WeightLatticeElem(TypeA{4}, b)
+      @test lr_tensor_product(λ, μ) == bk_tensor(λ, μ) == lr_tensor_product(μ, λ)
+    end
+
+    # Pieri: the number of boxes does not matter
+    @test lr_tensor_product(10^9 * ω1, 2ω1) ==
+      WeylCharacter((10^9 + 2) * ω1) + WeylCharacter(10^9 * ω1 + ω2) +
+          WeylCharacter((10^9 - 2) * ω1 + 2ω2)
   end
 
   # ─── Dual ────────────────────────────────────────────────────────
