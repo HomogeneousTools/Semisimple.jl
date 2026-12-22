@@ -593,6 +593,9 @@ Base.:(==)(s::AbstractString, d::DynkinDiagram) = s == d.str
 Base.string(d::DynkinDiagram) = d.str
 Base.hash(d::DynkinDiagram, h::UInt) = hash(d.str, h)
 
+# Nodes are drawn four columns apart.
+_diagram_labels(nodes) = rstrip(join(rpad(i, 4) for i in nodes))
+
 """
     dynkin_diagram(::Type{DT}) -> DynkinDiagram
     dynkin_diagram(dt::DynkinType) -> DynkinDiagram
@@ -621,7 +624,7 @@ julia> dynkin_diagram(TypeG2)
 function dynkin_diagram(::Type{TypeA{N}}) where {N}
   check_dynkin_type(TypeA{N})
   nodes = join(fill("○", N), "───")
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -633,7 +636,7 @@ function dynkin_diagram(::Type{TypeB{N}}) where {N}
   else
     nodes = join(fill("○", N - 1), "───") * "═>═○"
   end
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -645,7 +648,7 @@ function dynkin_diagram(::Type{TypeC{N}}) where {N}
   else
     nodes = join(fill("○", N - 1), "───") * "═<═○"
   end
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -660,7 +663,7 @@ function dynkin_diagram(::Type{TypeD{N}}) where {N}
   prefix = " "^(4 * (N - 2)) * "○ $N"
   fork = " "^(4 * (N - 2) - 1) * "/"
   main = join(fill("○", N - 1), "───")
-  main_labels = join([lpad(string(i), 1) for i in 1:(N - 1)], "   ")
+  main_labels = _diagram_labels(1:(N - 1))
   return DynkinDiagram(prefix * "\n" * fork * "\n" * main * "\n" * main_labels)
 end
 
@@ -674,8 +677,7 @@ function dynkin_diagram(::Type{TypeE{N}}) where {N}
   # 1   3   4   5   6
   n_main = N - 1  # nodes on main chain: 1, 3, 4, 5, ..., N
   main = join(fill("○", n_main), "───")
-  main_labels_arr = [1; collect(3:N)]
-  main_labels = join([lpad(string(i), 1) for i in main_labels_arr], "   ")
+  main_labels = _diagram_labels([1; 3:N])
   # Node 2 branches from the 3rd position (node 4, which is at index 3 in main chain)
   indent = 8  # position of node 4 = 2 nodes * 4 chars each
   top = " "^indent * "○ 2"
