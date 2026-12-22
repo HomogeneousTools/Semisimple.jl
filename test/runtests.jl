@@ -2391,8 +2391,7 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Aqua" begin
   # ambiguities=false: @generated functions can trigger false positives
-  # stale_deps=false: Aqua flags itself as stale when run via include() rather than Pkg.test()
-  Aqua.test_all(Semisimple; ambiguities=false, stale_deps=false)
+  Aqua.test_all(Semisimple; ambiguities=false)
 end
 
 # ═══════════════════════════════════════════════════════════════════════
