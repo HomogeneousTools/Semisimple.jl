@@ -102,6 +102,21 @@ end
   @test_throws ArgumentError character_from_weights(TypeA(2), Dict([1, 0, 0] => 1))
 end
 
+@testset "Inner products of roots" begin
+  for DT in [TypeA(4), TypeB(3), TypeC(3), TypeD(4), TypeF4, TypeG2,
+    ProductDynkinType(TypeA(2), TypeB(3))]
+    roots = positive_roots(RootSystem(DT))
+    # the same in the simple root basis, the weight basis, and mixed
+    @test all(
+      dot(α, β) == dot(WeightLatticeElem(α), WeightLatticeElem(β)) ==
+      dot(α, WeightLatticeElem(β)) == dot(WeightLatticeElem(α), β) for
+      α in roots, β in roots
+    )
+  end
+  @test dot(simple_root(RootSystem(TypeA(2)), 1), simple_root(RootSystem(TypeA(2)), 2)) ==
+    -1
+end
+
 @testset "Coverage edge cases" begin
   @testset "Cache configuration wrappers" begin
     @test configure_caches!(
