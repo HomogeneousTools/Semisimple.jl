@@ -979,12 +979,18 @@ false
 ```
 """
 function is_positive_root(RS::RootSystem{DT,R}, v::RootSpaceElem{DT,R}) where {DT,R}
-  s = _typedict_get(_positive_roots_set_cache, DT)
-  if s === nothing
-    s = Set{SVector{R,Int}}(RS.positive_roots_list)
-    _typedict_set!(_positive_roots_set_cache, DT, s)
+  lock(_root_system_lock)
+  s = try
+    cached = _typedict_get(_positive_roots_set_cache, DT)
+    if cached === nothing
+      cached = Set{SVector{R,Int}}(RS.positive_roots_list)
+      _typedict_set!(_positive_roots_set_cache, DT, cached)
+    end
+    cached::Set{SVector{R,Int}}
+  finally
+    unlock(_root_system_lock)
   end
-  return v.vec in (s::Set{SVector{R,Int}})
+  return v.vec in s
 end
 
 # ─── Inner product on root space ─────────────────────────────────────────────
