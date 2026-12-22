@@ -702,13 +702,12 @@ Base.@constprop :none function _dominant_weights_kernel(
   # Compute level vector: transforms ω-coords to root height.
   # Level of μ below hw = dot(level_vec, hw - μ) / det(C)
   # For sorting we just use dot(level_vec, μ) (higher = closer to hw).
-  level_vec = SVector{R,Rational{Int}}(
-    ntuple(j -> sum(Cinv[i, j] for i in 1:R), R)
-  )
+  # Twice the column sums of C⁻¹ are the coefficients of 2ρ^∨, hence integers.
+  level_vec = SVector{R,Int}(ntuple(j -> Int(2 * sum(Cinv[i, j] for i in 1:R)), Val(R)))
 
   weights = collect(result)
-  sort!(weights; by=w -> -sum(w[i] * level_vec[i] for i in 1:R))
-  return weights
+  levels = Int[sum(w .* level_vec) for w in weights]
+  return weights[sortperm(levels; rev=true)]
 end
 
 """
