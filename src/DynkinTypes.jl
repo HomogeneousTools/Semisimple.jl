@@ -9,6 +9,8 @@ export n_components, component_type, component_ranks, component_offsets
 export dynkin_diagram, DynkinDiagram
 export parse_dynkin_type
 
+import LinearAlgebra: rank
+
 """
     DynkinType
 
