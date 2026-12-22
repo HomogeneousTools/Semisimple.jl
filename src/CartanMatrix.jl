@@ -237,23 +237,22 @@ function _cartan_matrix_inverse_runtime(::Type{DT}) where {DT<:DynkinType}
   return SMatrix{R,R,Rational{Int},R*R}(Tuple(Cinv[i, j] for j in 1:R for i in 1:R))
 end
 
+# With D the symmetrizer, C⁻ᵀ(DC)C⁻¹ = C⁻ᵀD.
+function _omega_bilinear_form_scaled_data(C::Matrix{Int}, d::Vector{Int})
+  B = permutedims(inv(Rational{Int}.(C)))
+  for j in eachindex(d)
+    B[:, j] *= d[j]
+  end
+  S = lcm(denominator.(B))
+  return S, Int.(B * S)
+end
+
 function _omega_bilinear_form_scaled_runtime(::Type{DT}) where {DT<:DynkinType}
-  check_dynkin_type(DT)
   R = rank(DT)
-  C = Rational{Int}.(_cartan_matrix_data(DT))
-  Cinv = inv(C)
-  d_data = collect(_cartan_symmetrizer_data(DT))
-  B = zeros(Rational{Int}, R, R)
-  for j in 1:R, i in 1:R
-    B[i, j] = d_data[i] * C[i, j]
-  end
-  B_omega = transpose(Cinv) * B * Cinv
-  S = 1
-  for j in 1:R, i in 1:R
-    S = lcm(S, denominator(B_omega[i, j]))
-  end
-  B_omega_S = Int.(B_omega * S)
-  return (S, SMatrix{R,R,Int,R*R}(Tuple(B_omega_S[i, j] for j in 1:R for i in 1:R)))
+  S, B = _omega_bilinear_form_scaled_data(
+    _cartan_matrix_data(DT), collect(_cartan_symmetrizer_data(DT))
+  )
+  return (S, SMatrix{R,R,Int,R*R}(B))
 end
 
 """
@@ -335,22 +334,10 @@ julia> first(omega_bilinear_form_scaled(TypeA{2}))
 @generated function omega_bilinear_form_scaled(::Type{DT}) where {DT<:DynkinType}
   R = rank(DT)
   R >= 17 && return :(_omega_bilinear_form_scaled_runtime($DT))
-  C = Rational{Int}.(_cartan_matrix_data(DT))
-  Cinv = inv(C)
-  d_data = _cartan_symmetrizer_data(DT)
-  B = zeros(Rational{Int}, R, R)
-  for j in 1:R, i in 1:R
-    B[i, j] = d_data[i] * C[i, j]
-  end
-  B_omega = transpose(Cinv) * B * Cinv
-
-  S = 1
-  for j in 1:R, i in 1:R
-    S = lcm(S, denominator(B_omega[i, j]))
-  end
-  B_omega_S = Int.(B_omega * S)
-  entries = Tuple(B_omega_S[i, j] for j in 1:R for i in 1:R)
-  return :(($S, SMatrix{$R,$R,Int,$(R * R)}($entries)))
+  S, B = _omega_bilinear_form_scaled_data(
+    _cartan_matrix_data(DT), collect(_cartan_symmetrizer_data(DT))
+  )
+  return :(($S, SMatrix{$R,$R,Int,$(R * R)}($(Tuple(B)))))
 end
 
 omega_bilinear_form_scaled(dt::DynkinType) = omega_bilinear_form_scaled(typeof(dt))

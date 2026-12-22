@@ -582,9 +582,13 @@ julia> dot(fundamental_weight(TypeA{2}, 1), fundamental_weight(TypeA{2}, 1))
 ```
 """
 function dot(w1::WeightLatticeElem{DT,R}, w2::WeightLatticeElem{DT,R}) where {DT,R}
-  Cinv = cartan_matrix_inverse(DT)
-  w1_root = Cinv * SVector{R,Rational{Int}}(w1.vec)
-  w2_root = Cinv * SVector{R,Rational{Int}}(w2.vec)
-  B = cartan_bilinear_form(DT)
-  return w1_root' * SVector{R,Rational{Int}}(B * SVector{R,Rational{Int}}(w2_root))
+  S, B = omega_bilinear_form_scaled(DT)
+  s = 0
+  for j in 1:R, i in 1:R
+    # Checked, as the rational arithmetic without the scaling would be
+    s = Base.checked_add(
+      s, Base.checked_mul(Base.checked_mul(w1.vec[i], B[i, j]), w2.vec[j])
+    )
+  end
+  return s // S
 end
