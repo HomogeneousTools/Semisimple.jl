@@ -669,7 +669,16 @@ function dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
 
   RS = RootSystem(DT)
   S, B_omega_S = omega_bilinear_form_scaled(DT)
+
+  # All terms of the Freudenthal sum Σ are nonnegative and
+  # 2SΣ = m(μ)·S(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·S|λ+ρ|², so when that bound fits in
+  # an Int, so does every intermediate of the recursion.
+  λρ_vec = λ.vec .+ 1
+  bound = degree(λ) * dot(λρ_vec, B_omega_S * λρ_vec)
+  T = bound <= typemax(Int) ? Int : BigInt
+
   dom_result = _dominant_character_kernel(
+    T,
     λ.vec,
     cartan_matrix(DT),
     cartan_matrix_inverse(DT),
@@ -692,6 +701,7 @@ end
 # caller's compile-time-constant Cartan data, which would reintroduce the
 # per-Dynkin-type compilation cost.
 Base.@constprop :none function _dominant_character_kernel(
+  ::Type{T},
   λ_vec::SVector{R,Int},
   C::SMatrix{R,R,Int},
   Cinv::SMatrix{R,R,Rational{Int}},
@@ -701,7 +711,7 @@ Base.@constprop :none function _dominant_character_kernel(
   S::Int,
   B_omega_S::SMatrix{R,R,Int},
   type_name::String,
-) where {R}
+) where {T<:Integer,R}
   # ─── Phase 1: compute dominant weights below λ ─────────────────────
   dom_weights = _dominant_weights_kernel(λ_vec, C, Cinv, pos_roots)
 
@@ -714,11 +724,10 @@ Base.@constprop :none function _dominant_character_kernel(
   end
 
   # Dominant multiplicities array (indexed by dom_index).
-  # BigInt is required because the Freudenthal inner sum Σ and the
-  # resulting multiplicities can exceed typemax(Int64) for large
-  # representations (e.g. V(ρ) of E₈).
-  dom_mults = [BigInt(0) for _ in 1:n_dom]
-  dom_mults[1] = BigInt(1)  # m(λ) = 1
+  # The caller picks T: the inner sum Σ and the resulting multiplicities can
+  # exceed typemax(Int64) for large representations (e.g. V(ρ) of E₈).
+  dom_mults = zeros(T, n_dom)
+  dom_mults[1] = one(T)  # m(λ) = 1
 
   # ─── Precompute root data ──────────────────────────────────────────
   n_pos = length(pos_roots)
@@ -746,7 +755,7 @@ Base.@constprop :none function _dominant_character_kernel(
   # We process indices 2..n_dom (each weight is below λ).
   for idx in 2:n_dom
     μ_vec = dom_weights[idx]
-    Σ = BigInt(0)
+    Σ = zero(T)
 
     # ── gather_roots: merge W_μ-equivalent roots ──────────────────────
     # When μ_j == 0, the simple reflection s_j stabilises μ.
