@@ -1657,6 +1657,17 @@ end
     # A partition with more than n parts gives the zero representation of GL(n)
     @test isempty(Semisimple._lr_coefficients([1, 0], [1, 1, 1], 2))
 
+    # There are 6 tableaux for ρ with ρ in A2
+    @test sum(values(Semisimple._lr_coefficients([2, 1, 0], [2, 1, 0], 3, 6))) == 6
+    @test Semisimple._lr_coefficients([2, 1, 0], [2, 1, 0], 3, 5) === nothing
+
+    # tensor_product switches to Brauer–Klimyk for many tableaux (67728 here) ...
+    ρ = weyl_vector(TypeA{6})
+    @test Semisimple._lr_tensor_product(ρ, ρ, Semisimple._lr_limit(ρ, ρ)) === nothing
+    @test tensor_product(ρ, ρ) == lr_tensor_product(ρ, ρ)
+    # ... but not if Brauer–Klimyk would be hopeless (V(λ) has 18 million weights)
+    @test length(tensor_product(6000ω1, 6000ω1).terms) == 6001
+
     # Larger weights, with multiplicities above 1
     for (a, b) in [([2, 2, 2, 2], [2, 1, 1, 2]), ([0, 3, 0, 1], [4, 0, 2, 0])]
       λ, μ = WeightLatticeElem(TypeA{4}, a), WeightLatticeElem(TypeA{4}, b)
