@@ -152,7 +152,8 @@ end
     (W::WeylGroup{DT,R})(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
 
 Construct a Weyl group element from a word in simple reflections.
-If `normalize=true`, reduces the word to short-lex normal form.
+If `normalize=true`, reduces the word to short-lex normal form. With
+`normalize=false` the word is used as is, so it must already be in that form.
 
 # Examples
 ```jldoctest
@@ -165,6 +166,9 @@ id
 ```
 """
 function (W::WeylGroup{DT,R})(word_in::Vector{<:Integer}; normalize::Bool=true) where {DT,R}
+  for s in word_in
+    1 <= s <= R || throw(ArgumentError("Generator index $s out of range 1:$R"))
+  end
   if !normalize
     return WeylGroupElem{DT,R}(W, UInt8.(word_in))
   end
