@@ -1039,21 +1039,29 @@ function _brauer_klimyk_dominant(
 ) where {DT,R}
   is_dominant(μ) || throw(ArgumentError("Weight μ must be dominant"))
 
+  # Every partial sum below is a signed sum over orbit points, hence bounded by
+  # Σ|m|·|W|.  When that fits in an Int, so does everything we accumulate.
+  bound = weyl_order(DT) * sum(m -> abs(BigInt(m)), values(dom_char); init=BigInt(0))
+  T = bound <= typemax(Int) ? Int : BigInt
+  return _brauer_klimyk_accumulate(T, dom_char, μ)
+end
+
+# Accumulates in `T`, which the caller must have checked to be large enough.
+function _brauer_klimyk_accumulate(
+  ::Type{T}, dom_char::Dict{SVector{R,Int},<:Integer}, μ::WeightLatticeElem{DT,R}
+) where {T<:Integer,DT,R}
   C = cartan_matrix(DT)
-  # Accumulate in BigInt: dom_char may now carry BigInt multiplicities, and
-  # the orbit-sum can also exceed Int range. Final per-irreducible totals are
-  # narrowed to Int when wrapped in WeylCharacter below.
-  #
   # The accumulator is keyed by coordinate vectors (not WeightLatticeElem), so
   # the orbit-traversal closure below captures only rank-typed state and the
   # weylloop instantiation is shared by all Dynkin types of rank R.
-  acc = Dict{SVector{R,Int},BigInt}()
+  acc = Dict{SVector{R,Int},T}()
   dr = MVector{R,Int}(undef)      # workspace for dot_reduce
   v_buf = Vector{Int}(undef, R)   # reusable buffer for weylloop input
   μ_vec = μ.vec
 
-  for (λ_dom_vec, m) in dom_char
-    iszero(m) && continue
+  for (λ_dom_vec, mult) in dom_char
+    iszero(mult) && continue
+    m = T(mult)
 
     # Traverse the Weyl orbit of λ_dom, applying dot_reduce(μ + w) inline.
     copyto!(v_buf, λ_dom_vec)
@@ -1088,7 +1096,7 @@ function _brauer_klimyk_dominant(
 
       if ε != 0
         ν = SVector{R,Int}(dr)
-        acc[ν] = get(acc, ν, BigInt(0)) + ε * m
+        acc[ν] = get(acc, ν, zero(T)) + ε * m
       end
     end
   end
