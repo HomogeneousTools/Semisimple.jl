@@ -1410,6 +1410,19 @@ end
 #  Characters — Freudenthal, tensor products, exterior / symmetric powers
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Characters" begin
+  @testset "Dual weights are -w₀(λ)" begin
+    for DT in (
+      TypeA{1}, TypeA{2}, TypeA{5}, TypeB{2}, TypeB{3}, TypeC{3}, TypeC{4}, TypeD{3},
+      TypeD{4}, TypeD{5}, TypeD{6}, TypeD{7}, TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2,
+      TypeA{17}, ProductDynkinType{Tuple{TypeA{3},TypeB{2},TypeE{6}}},
+      ProductDynkinType{Tuple{TypeD{5},TypeA{2}}},
+    )
+      w0 = longest_element(weyl_group(DT))
+      λ = WeightLatticeElem(DT, collect(1:rank(DT)))
+      @test dual(λ) == -(λ * w0)
+      @test dual(dual(λ)) == λ
+    end
+  end
 
   # ─── WeylCharacter basics ─────────────────────────────────────
   @testset "WeylCharacter basics" begin
