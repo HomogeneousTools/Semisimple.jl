@@ -2,7 +2,7 @@
 #  dominant_character benchmark: Semisimple.jl vs Oscar.jl
 #
 #  Compares Semisimple.jl's `dominant_character` (Freudenthal + Moody-Patera grouping,
-#  SVector/static-dispatch, global cache) against Oscar.jl's implementation
+#  runtime Dynkin types, global cache) against Oscar.jl's implementation
 #  (same Moody-Patera algorithm but over heap-allocated WeightLatticeElems with
 #  matrix-group stabiliser orbits, no persistent cross-call cache).
 #
@@ -30,7 +30,6 @@
 using BenchmarkTools
 using Printf
 using Semisimple
-using StaticArrays
 using Statistics: median
 
 const NO_OSCAR = "--no-oscar" in ARGS
@@ -97,9 +96,9 @@ end
 # ─── Benchmark kernel functions ───────────────────────────────────────────────
 
 # Clear cache *inside* the function — the full clear cost is included in timing.
-function _bench_lie_cold(::Type{DT}, coords::NTuple{R,Int}) where {DT,R}
+function _bench_lie_cold(DT::DynkinType, coords::Tuple)
   Semisimple.clear_all_caches!()
-  dominant_character(WeightLatticeElem(DT, SVector{R,Int}(coords)))
+  dominant_character(WeightLatticeElem(DT, coords))
 end
 
 # Oscar RootSystem pre-constructed outside timing.
@@ -109,13 +108,13 @@ end
 
 # ─── Oscar type mapping ───────────────────────────────────────────────────────
 
-oscar_cartan(::Type{TypeA{N}}) where {N} = (:A, N)
-oscar_cartan(::Type{TypeB{N}}) where {N} = (:B, N)
-oscar_cartan(::Type{TypeC{N}}) where {N} = (:C, N)
-oscar_cartan(::Type{TypeD{N}}) where {N} = (:D, N)
-oscar_cartan(::Type{TypeE{6}}) = (:E, 6)
-oscar_cartan(::Type{TypeE{7}}) = (:E, 7)
-oscar_cartan(::Type{TypeE{8}}) = (:E, 8)
+oscar_cartan(DT::DynkinType) = (:A, N)
+oscar_cartan(::Type{TypeB(N)}) = (:B, N)
+oscar_cartan(::Type{TypeC(N)}) = (:C, N)
+oscar_cartan(::Type{TypeD(N)}) = (:D, N)
+oscar_cartan(::Type{TypeE(6)}) = (:E, 6)
+oscar_cartan(::Type{TypeE(7)}) = (:E, 7)
+oscar_cartan(::Type{TypeE(8)}) = (:E, 8)
 oscar_cartan(::Type{TypeF4}) = (:F, 4)
 oscar_cartan(::Type{TypeG2}) = (:G, 2)
 
@@ -138,7 +137,7 @@ const ALL_RESULTS = DCResult[]
 # ─── Per-case runner ──────────────────────────────────────────────────────────
 
 """
-    run_case(label, ::Type{DT}, coords; samples_cold, samples_oscar,
+    run_case(label, DT::DynkinType, coords; samples_cold, samples_oscar,
              skip_large_oscar)
 
 Benchmark `dominant_character` for the representation of `DT` with highest
@@ -149,19 +148,19 @@ weight given by `coords` (fundamental-weight coordinates).
   representations whose dominant character Oscar computes very slowly).
 """
 function run_case(
-  label, ::Type{DT}, coords;
+  label, DT::DynkinType, coords;
   samples_cold=50,
   samples_oscar=50,
   skip_large_oscar=false,
-) where {DT}
+)
   R_n = rank(DT)
   coords_tup = NTuple{R_n,Int}(coords)   # accept Vector or Tuple
 
   # ── Warmup + populate cache ───────────────────────────────────────────────
   _bench_lie_cold(DT, coords_tup)                    # compile + fill cache
-  dom = dominant_character(WeightLatticeElem(DT, SVector{R_n,Int}(coords_tup)))
+  dom = dominant_character(WeightLatticeElem(DT, coords_tup))
   n_dom = length(dom)
-  rep_dim = degree(WeightLatticeElem(DT, SVector{R_n,Int}(coords_tup)))
+  rep_dim = degree(WeightLatticeElem(DT, coords_tup))
 
   # ── Semisimple cold ──────────────────────────────────────────────────────────────
   b_cold = @benchmark _bench_lie_cold($DT, $coords_tup) evals = 1 samples = samples_cold
@@ -227,43 +226,43 @@ section_header("§1  Small rank  (A₁–A₃, B₂, B₃, G₂)")
 
 # ── A₁: trivial structure (dom = 1 always), tests raw overhead ───────────────
 for n in (1, 2, 5, 10, 20, 50)
-  run_case(@sprintf("A₁  %dω₁", n), TypeA{1}, (n,);
+  run_case(@sprintf("A₁  %dω₁", n), TypeA(1), (n,);
     samples_cold=n <= 10 ? 200 : 50, samples_oscar=n <= 10 ? 80 : 20)
 end
 
 # ── A₂ ────────────────────────────────────────────────────────────────────────
-run_case("A₂  ω₁", TypeA{2}, (1, 0))
-run_case("A₂  ω₁+ω₂  (adj)", TypeA{2}, (1, 1))
-run_case("A₂  2ω₁", TypeA{2}, (2, 0))
-run_case("A₂  3ω₁+3ω₂", TypeA{2}, (3, 3))
-run_case("A₂  5ω₁+5ω₂", TypeA{2}, (5, 5))
-run_case("A₂  10ω₁+10ω₂", TypeA{2}, (10, 10);
+run_case("A₂  ω₁", TypeA(2), (1, 0))
+run_case("A₂  ω₁+ω₂  (adj)", TypeA(2), (1, 1))
+run_case("A₂  2ω₁", TypeA(2), (2, 0))
+run_case("A₂  3ω₁+3ω₂", TypeA(2), (3, 3))
+run_case("A₂  5ω₁+5ω₂", TypeA(2), (5, 5))
+run_case("A₂  10ω₁+10ω₂", TypeA(2), (10, 10);
   samples_cold=20, samples_oscar=20)
 
 # ── A₃ ────────────────────────────────────────────────────────────────────────
-run_case("A₃  ω₁", TypeA{3}, (1, 0, 0))
-run_case("A₃  ω₂", TypeA{3}, (0, 1, 0))
-run_case("A₃  ρ = ω₁+ω₂+ω₃", TypeA{3}, (1, 1, 1))
-run_case("A₃  2ω₁+ω₂+2ω₃", TypeA{3}, (2, 1, 2))
-run_case("A₃  3ω₂", TypeA{3}, (0, 3, 0))
-run_case("A₃  5ω₁+5ω₂+5ω₃", TypeA{3}, (5, 5, 5);
+run_case("A₃  ω₁", TypeA(3), (1, 0, 0))
+run_case("A₃  ω₂", TypeA(3), (0, 1, 0))
+run_case("A₃  ρ = ω₁+ω₂+ω₃", TypeA(3), (1, 1, 1))
+run_case("A₃  2ω₁+ω₂+2ω₃", TypeA(3), (2, 1, 2))
+run_case("A₃  3ω₂", TypeA(3), (0, 3, 0))
+run_case("A₃  5ω₁+5ω₂+5ω₃", TypeA(3), (5, 5, 5);
   samples_cold=10, samples_oscar=10)
 
 # ── B₂ ────────────────────────────────────────────────────────────────────────
-run_case("B₂  ω₁", TypeB{2}, (1, 0))
-run_case("B₂  ω₂  (spinor)", TypeB{2}, (0, 1))
-run_case("B₂  ρ = ω₁+ω₂", TypeB{2}, (1, 1))
-run_case("B₂  3ω₁+3ω₂", TypeB{2}, (3, 3))
-run_case("B₂  5ω₁+5ω₂", TypeB{2}, (5, 5);
+run_case("B₂  ω₁", TypeB(2), (1, 0))
+run_case("B₂  ω₂  (spinor)", TypeB(2), (0, 1))
+run_case("B₂  ρ = ω₁+ω₂", TypeB(2), (1, 1))
+run_case("B₂  3ω₁+3ω₂", TypeB(2), (3, 3))
+run_case("B₂  5ω₁+5ω₂", TypeB(2), (5, 5);
   samples_cold=20, samples_oscar=20)
 
 # ── B₃ ────────────────────────────────────────────────────────────────────────
-run_case("B₃  ω₁", TypeB{3}, (1, 0, 0))
-run_case("B₃  ω₂  (adj)", TypeB{3}, (0, 1, 0))
-run_case("B₃  ω₃  (spinor)", TypeB{3}, (0, 0, 1))
-run_case("B₃  ρ", TypeB{3}, (1, 1, 1);
+run_case("B₃  ω₁", TypeB(3), (1, 0, 0))
+run_case("B₃  ω₂  (adj)", TypeB(3), (0, 1, 0))
+run_case("B₃  ω₃  (spinor)", TypeB(3), (0, 0, 1))
+run_case("B₃  ρ", TypeB(3), (1, 1, 1);
   samples_cold=30, samples_oscar=30)
-run_case("B₃  3ω₁+3ω₂+3ω₃", TypeB{3}, (3, 3, 3);
+run_case("B₃  3ω₁+3ω₂+3ω₃", TypeB(3), (3, 3, 3);
   samples_cold=10, samples_oscar=10)
 
 # ── G₂ ────────────────────────────────────────────────────────────────────────
@@ -282,50 +281,50 @@ run_case("G₂  5ω₁+4ω₂", TypeG2, (5, 4);
 section_header("§2  Medium rank  (A₄–A₆, B₄, C₄, D₄–D₅)")
 
 # ── A₄ ────────────────────────────────────────────────────────────────────────
-run_case("A₄  ω₁", TypeA{4}, (1, 0, 0, 0))
-run_case("A₄  ω₂", TypeA{4}, (0, 1, 0, 0))
-run_case("A₄  ρ", TypeA{4}, (1, 1, 1, 1);
+run_case("A₄  ω₁", TypeA(4), (1, 0, 0, 0))
+run_case("A₄  ω₂", TypeA(4), (0, 1, 0, 0))
+run_case("A₄  ρ", TypeA(4), (1, 1, 1, 1);
   samples_cold=20, samples_oscar=20)
-run_case("A₄  2ω₁+ω₂+ω₃+2ω₄", TypeA{4}, (2, 1, 1, 2);
+run_case("A₄  2ω₁+ω₂+ω₃+2ω₄", TypeA(4), (2, 1, 1, 2);
   samples_cold=10, samples_oscar=10)
 
 # ── A₅ ────────────────────────────────────────────────────────────────────────
-run_case("A₅  ω₁", TypeA{5}, (1, 0, 0, 0, 0))
-run_case("A₅  ω₃", TypeA{5}, (0, 0, 1, 0, 0))
-run_case("A₅  ρ", TypeA{5}, (1, 1, 1, 1, 1);
+run_case("A₅  ω₁", TypeA(5), (1, 0, 0, 0, 0))
+run_case("A₅  ω₃", TypeA(5), (0, 0, 1, 0, 0))
+run_case("A₅  ρ", TypeA(5), (1, 1, 1, 1, 1);
   samples_cold=10, samples_oscar=10)
 
 # ── A₆ ────────────────────────────────────────────────────────────────────────
-run_case("A₆  ω₁", TypeA{6}, (1, 0, 0, 0, 0, 0))
-run_case("A₆  ω₃", TypeA{6}, (0, 0, 1, 0, 0, 0))
-run_case("A₆  ρ", TypeA{6}, (1, 1, 1, 1, 1, 1);
+run_case("A₆  ω₁", TypeA(6), (1, 0, 0, 0, 0, 0))
+run_case("A₆  ω₃", TypeA(6), (0, 0, 1, 0, 0, 0))
+run_case("A₆  ρ", TypeA(6), (1, 1, 1, 1, 1, 1);
   samples_cold=5, samples_oscar=5)
 
 # ── B₄ ────────────────────────────────────────────────────────────────────────
-run_case("B₄  ω₁", TypeB{4}, (1, 0, 0, 0))
-run_case("B₄  ω₂", TypeB{4}, (0, 1, 0, 0))
-run_case("B₄  ω₄  (spinor)", TypeB{4}, (0, 0, 0, 1))
-run_case("B₄  ρ", TypeB{4}, (1, 1, 1, 1);
+run_case("B₄  ω₁", TypeB(4), (1, 0, 0, 0))
+run_case("B₄  ω₂", TypeB(4), (0, 1, 0, 0))
+run_case("B₄  ω₄  (spinor)", TypeB(4), (0, 0, 0, 1))
+run_case("B₄  ρ", TypeB(4), (1, 1, 1, 1);
   samples_cold=20, samples_oscar=20)
 
 # ── C₄ ────────────────────────────────────────────────────────────────────────
-run_case("C₄  ω₁", TypeC{4}, (1, 0, 0, 0))
-run_case("C₄  ω₂", TypeC{4}, (0, 1, 0, 0))
-run_case("C₄  ω₄", TypeC{4}, (0, 0, 0, 1))
-run_case("C₄  ρ", TypeC{4}, (1, 1, 1, 1);
+run_case("C₄  ω₁", TypeC(4), (1, 0, 0, 0))
+run_case("C₄  ω₂", TypeC(4), (0, 1, 0, 0))
+run_case("C₄  ω₄", TypeC(4), (0, 0, 0, 1))
+run_case("C₄  ρ", TypeC(4), (1, 1, 1, 1);
   samples_cold=20, samples_oscar=20)
 
 # ── D₄ ────────────────────────────────────────────────────────────────────────
-run_case("D₄  ω₁", TypeD{4}, (1, 0, 0, 0))
-run_case("D₄  ω₃  (left spinor)", TypeD{4}, (0, 0, 1, 0))
-run_case("D₄  ω₄  (right spinor)", TypeD{4}, (0, 0, 0, 1))
-run_case("D₄  ρ", TypeD{4}, (1, 1, 1, 1);
+run_case("D₄  ω₁", TypeD(4), (1, 0, 0, 0))
+run_case("D₄  ω₃  (left spinor)", TypeD(4), (0, 0, 1, 0))
+run_case("D₄  ω₄  (right spinor)", TypeD(4), (0, 0, 0, 1))
+run_case("D₄  ρ", TypeD(4), (1, 1, 1, 1);
   samples_cold=20, samples_oscar=20)
 
 # ── D₅ ────────────────────────────────────────────────────────────────────────
-run_case("D₅  ω₁", TypeD{5}, (1, 0, 0, 0, 0))
-run_case("D₅  ω₄  (spinor)", TypeD{5}, (0, 0, 0, 1, 0))
-run_case("D₅  ρ", TypeD{5}, (1, 1, 1, 1, 1);
+run_case("D₅  ω₁", TypeD(5), (1, 0, 0, 0, 0))
+run_case("D₅  ω₄  (spinor)", TypeD(5), (0, 0, 0, 1, 0))
+run_case("D₅  ρ", TypeD(5), (1, 1, 1, 1, 1);
   samples_cold=10, samples_oscar=10)
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -343,24 +342,24 @@ run_case("F₄  ω₁+ω₄  [Lübeck]", TypeF4, (1, 0, 0, 1);
   samples_cold=10, samples_oscar=10)
 
 # ── E₆ ────────────────────────────────────────────────────────────────────────
-run_case("E₆  ω₁", TypeE{6}, (1, 0, 0, 0, 0, 0))
-run_case("E₆  ω₂  (adj)", TypeE{6}, (0, 1, 0, 0, 0, 0))
-run_case("E₆  ω₃  [Lübeck]", TypeE{6}, (0, 0, 1, 0, 0, 0);
+run_case("E₆  ω₁", TypeE(6), (1, 0, 0, 0, 0, 0))
+run_case("E₆  ω₂  (adj)", TypeE(6), (0, 1, 0, 0, 0, 0))
+run_case("E₆  ω₃  [Lübeck]", TypeE(6), (0, 0, 1, 0, 0, 0);
   samples_cold=10, samples_oscar=10)
-run_case("E₆  ρ", TypeE{6}, (1, 1, 1, 1, 1, 1);
+run_case("E₆  ρ", TypeE(6), (1, 1, 1, 1, 1, 1);
   samples_cold=5, samples_oscar=5)
 
 # ── E₇ ────────────────────────────────────────────────────────────────────────
-run_case("E₇  ω₁  (adj)", TypeE{7}, (1, 0, 0, 0, 0, 0, 0))
-run_case("E₇  ω₇", TypeE{7}, (0, 0, 0, 0, 0, 0, 1))
-run_case("E₇  ω₄+ω₅  [Lübeck]", TypeE{7}, (0, 0, 0, 1, 1, 0, 0);
+run_case("E₇  ω₁  (adj)", TypeE(7), (1, 0, 0, 0, 0, 0, 0))
+run_case("E₇  ω₇", TypeE(7), (0, 0, 0, 0, 0, 0, 1))
+run_case("E₇  ω₄+ω₅  [Lübeck]", TypeE(7), (0, 0, 0, 1, 1, 0, 0);
   samples_cold=5, samples_oscar=5)
 
 # ── E₈ ────────────────────────────────────────────────────────────────────────
-run_case("E₈  ω₈  (adj)", TypeE{8}, (0, 0, 0, 0, 0, 0, 0, 1))
-run_case("E₈  ω₁", TypeE{8}, (1, 0, 0, 0, 0, 0, 0, 0);
+run_case("E₈  ω₈  (adj)", TypeE(8), (0, 0, 0, 0, 0, 0, 0, 1))
+run_case("E₈  ω₁", TypeE(8), (1, 0, 0, 0, 0, 0, 0, 0);
   samples_cold=5, samples_oscar=5)
-run_case("E₈  ω₁+ω₃  [Lübeck]", TypeE{8}, (1, 0, 1, 0, 0, 0, 0, 0);
+run_case("E₈  ω₁+ω₃  [Lübeck]", TypeE(8), (1, 0, 1, 0, 0, 0, 0, 0);
   samples_cold=3, samples_oscar=3, skip_large_oscar=true)
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -371,27 +370,27 @@ section_header("§4  Rank-10 standard types  (A₁₀, B₁₀, C₁₀, D₁₀
 
 # A₁₀  — all 10 fundamental weights
 for i in 1:10
-  run_case(@sprintf("A₁₀  ω%d", i), TypeA{10}, e_tup(10, i);
+  run_case(@sprintf("A₁₀  ω%d", i), TypeA(10), e_tup(10, i);
     samples_cold=20, samples_oscar=20)
 end
 
 # B₁₀  — selected; skip ω₁₀ (spinor, 2^10 = 1024 weights)
 for (i, skip_osc) in [(1, false), (2, false), (5, false), (9, false), (10, true)]
   run_case(@sprintf("B₁₀  ω%d%s", i, i == 10 ? "  (spinor)" : ""),
-    TypeB{10}, e_tup(10, i);
+    TypeB(10), e_tup(10, i);
     samples_cold=20, samples_oscar=20, skip_large_oscar=skip_osc)
 end
 
 # C₁₀  — selected
 for i in (1, 2, 5, 9, 10)
-  run_case(@sprintf("C₁₀  ω%d", i), TypeC{10}, e_tup(10, i);
+  run_case(@sprintf("C₁₀  ω%d", i), TypeC(10), e_tup(10, i);
     samples_cold=20, samples_oscar=20)
 end
 
 # D₁₀  — ω₉ and ω₁₀ are half-spinors (2^8 = 256 dim); skip Oscar
 for (i, skip_osc) in [(1, false), (2, false), (5, false), (9, true), (10, true)]
   run_case(@sprintf("D₁₀  ω%d%s", i, i in (9, 10) ? "  (spinor)" : ""),
-    TypeD{10}, e_tup(10, i);
+    TypeD(10), e_tup(10, i);
     samples_cold=20, samples_oscar=20, skip_large_oscar=skip_osc)
 end
 
@@ -401,7 +400,7 @@ end
 
 section_header("§5  Scaling with weight height  (n·ω₁  for A₃, B₃, G₂)")
 
-for (DT, name) in [(TypeA{3}, "A₃"), (TypeB{3}, "B₃"), (TypeG2, "G₂")]
+for (DT, name) in [(TypeA(3), "A₃"), (TypeB(3), "B₃"), (TypeG2, "G₂")]
   R_n = rank(DT)
   for n in (1, 2, 3, 5, 8, 12, 20)
     coords = e_tup(R_n, 1) .* n
@@ -434,15 +433,15 @@ end
 section_header("§6  Scaling with rank  (ρ = (1,…,1)  for A₂–A₈, B₂–B₆, C₃–C₆, D₄–D₇)")
 
 for DT in [
-  TypeA{2}, TypeA{3}, TypeA{4}, TypeA{5}, TypeA{6}, TypeA{7}, TypeA{8},
-  TypeB{2}, TypeB{3}, TypeB{4}, TypeB{5}, TypeB{6},
-  TypeC{3}, TypeC{4}, TypeC{5}, TypeC{6},
-  TypeD{4}, TypeD{5}, TypeD{6}, TypeD{7},
+  TypeA(2), TypeA(3), TypeA(4), TypeA(5), TypeA(6), TypeA(7), TypeA(8),
+  TypeB(2), TypeB(3), TypeB(4), TypeB(5), TypeB(6),
+  TypeC(3), TypeC(4), TypeC(5), TypeC(6),
+  TypeD(4), TypeD(5), TypeD(6), TypeD(7),
 ]
   R_n = rank(DT)
   coords = ntuple(_ -> 1, R_n)
   run_case(
-    @sprintf("%-4s  ρ  (rank %d)", sprint(show, DT()), R_n),
+    @sprintf("%-4s  ρ  (rank %d)", sprint(show, DT), R_n),
     DT, coords;
     samples_cold=max(3, 40 - 3 * R_n),
     samples_oscar=max(3, 15 - R_n),
@@ -456,21 +455,21 @@ end
 section_header("§7  Algorithmically demanding  (large mults or many dominant weights)")
 
 # Large number of dominant weights
-run_case("A₃  3ω₂             (many dom wts)", TypeA{3}, (0, 3, 0);
+run_case("A₃  3ω₂             (many dom wts)", TypeA(3), (0, 3, 0);
   samples_cold=30, samples_oscar=30)
-run_case("A₄  ω₂+ω₃", TypeA{4}, (0, 1, 1, 0);
+run_case("A₄  ω₂+ω₃", TypeA(4), (0, 1, 1, 0);
   samples_cold=20, samples_oscar=20)
-run_case("A₅  ω₁+ω₂+ω₄+ω₅", TypeA{5}, (1, 1, 0, 1, 1);
+run_case("A₅  ω₁+ω₂+ω₄+ω₅", TypeA(5), (1, 1, 0, 1, 1);
   samples_cold=10, samples_oscar=10)
 
 # B/C mid-rank generics
-run_case("B₃  2ω₁+ω₂+2ω₃", TypeB{3}, (2, 1, 2);
+run_case("B₃  2ω₁+ω₂+2ω₃", TypeB(3), (2, 1, 2);
   samples_cold=20, samples_oscar=20)
-run_case("C₃  2ω₁+ω₂+2ω₃", TypeC{3}, (2, 1, 2);
+run_case("C₃  2ω₁+ω₂+2ω₃", TypeC(3), (2, 1, 2);
   samples_cold=20, samples_oscar=20)
-run_case("B₄  ρ = ω₁+ω₂+ω₃+ω₄", TypeB{4}, (1, 1, 1, 1);
+run_case("B₄  ρ = ω₁+ω₂+ω₃+ω₄", TypeB(4), (1, 1, 1, 1);
   samples_cold=10, samples_oscar=10)
-run_case("D₅  ω₂+ω₃+ω₄+ω₅", TypeD{5}, (0, 1, 1, 1, 1);
+run_case("D₅  ω₂+ω₃+ω₄+ω₅", TypeD(5), (0, 1, 1, 1, 1);
   samples_cold=10, samples_oscar=10)
 
 # Exceptional
@@ -478,11 +477,11 @@ run_case("G₂  4ω₁+3ω₂", TypeG2, (4, 3);
   samples_cold=20, samples_oscar=20)
 run_case("F₄  ω₂+ω₃", TypeF4, (0, 1, 1, 0);
   samples_cold=10, samples_oscar=10)
-run_case("E₆  2ω₁", TypeE{6}, (2, 0, 0, 0, 0, 0);
+run_case("E₆  2ω₁", TypeE(6), (2, 0, 0, 0, 0, 0);
   samples_cold=10, samples_oscar=10)
-run_case("E₇  ω₆", TypeE{7}, (0, 0, 0, 0, 0, 1, 0);
+run_case("E₇  ω₆", TypeE(7), (0, 0, 0, 0, 0, 1, 0);
   samples_cold=5, samples_oscar=5)
-run_case("E₈  ω₇", TypeE{8}, (0, 0, 0, 0, 0, 0, 1, 0);
+run_case("E₈  ω₇", TypeE(8), (0, 0, 0, 0, 0, 0, 1, 0);
   samples_cold=5, samples_oscar=5)
 
 # ═══════════════════════════════════════════════════════════════════════════════

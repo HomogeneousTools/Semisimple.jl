@@ -33,7 +33,6 @@
 using BenchmarkTools
 using Printf
 using Semisimple
-using StaticArrays
 using Statistics: median
 
 const NO_OSCAR = "--no-oscar" in ARGS
@@ -78,13 +77,13 @@ fmt_time(ns) =
 
 # ─── Oscar type mapping ───────────────────────────────────────────────────────
 
-oscar_cartan(::Type{TypeA{N}}) where {N} = (:A, N)
-oscar_cartan(::Type{TypeB{N}}) where {N} = (:B, N)
-oscar_cartan(::Type{TypeC{N}}) where {N} = (:C, N)
-oscar_cartan(::Type{TypeD{N}}) where {N} = (:D, N)
-oscar_cartan(::Type{TypeE{6}}) = (:E, 6)
-oscar_cartan(::Type{TypeE{7}}) = (:E, 7)
-oscar_cartan(::Type{TypeE{8}}) = (:E, 8)
+oscar_cartan(DT::DynkinType) = (:A, N)
+oscar_cartan(::Type{TypeB(N)}) = (:B, N)
+oscar_cartan(::Type{TypeC(N)}) = (:C, N)
+oscar_cartan(::Type{TypeD(N)}) = (:D, N)
+oscar_cartan(::Type{TypeE(6)}) = (:E, 6)
+oscar_cartan(::Type{TypeE(7)}) = (:E, 7)
+oscar_cartan(::Type{TypeE(8)}) = (:E, 8)
 oscar_cartan(::Type{TypeF4}) = (:F, 4)
 oscar_cartan(::Type{TypeG2}) = (:G, 2)
 
@@ -92,32 +91,32 @@ oscar_cartan(::Type{TypeG2}) = (:G, 2)
 
 # Cold Semisimple.jl: clear cache inside timing so every sample is a fresh computation.
 function _bench_lie_tensor_cold(
-  ::Type{DT}, c1::NTuple{R,Int}, c2::NTuple{R,Int}
-) where {DT,R}
+  DT::DynkinType, c1::Tuple, c2::Tuple
+)
   Semisimple.clear_all_caches!()
-  λ = WeightLatticeElem(DT, SVector{R,Int}(c1))
-  μ = WeightLatticeElem(DT, SVector{R,Int}(c2))
+  λ = WeightLatticeElem(DT, c1)
+  μ = WeightLatticeElem(DT, c2)
   tensor_product(λ, μ)
 end
 
 # Cold LR: LR is combinatorial (no Freudenthal cache) but we clear anyway for
 # consistency with the "cold" contract used throughout this file.
 function _bench_lie_lr_cold(
-  ::Type{TypeA{N}}, c1::NTuple{N,Int}, c2::NTuple{N,Int}
-) where {N}
+  DT::DynkinType, c1::NTuple{N,Int}, c2::NTuple{N,Int}
+)
   Semisimple.clear_all_caches!()
-  λ = WeightLatticeElem(TypeA{N}, SVector{N,Int}(c1))
-  μ = WeightLatticeElem(TypeA{N}, SVector{N,Int}(c2))
+  λ = WeightLatticeElem(DT, c1)
+  μ = WeightLatticeElem(DT, c2)
   lr_tensor_product(λ, μ)
 end
 
 # Cold BK: Freudenthal cache cleared before computing the smaller character.
 function _bench_lie_bk_cold(
-  ::Type{TypeA{N}}, c1::NTuple{N,Int}, c2::NTuple{N,Int}
-) where {N}
+  DT::DynkinType, c1::NTuple{N,Int}, c2::NTuple{N,Int}
+)
   Semisimple.clear_all_caches!()
-  λ = WeightLatticeElem(TypeA{N}, SVector{N,Int}(c1))
-  μ = WeightLatticeElem(TypeA{N}, SVector{N,Int}(c2))
+  λ = WeightLatticeElem(DT, c1)
+  μ = WeightLatticeElem(DT, c2)
   if Semisimple.degree(λ) > Semisimple.degree(μ)
     Semisimple.brauer_klimyk(Semisimple.freudenthal_formula(μ), λ)
   else
@@ -204,11 +203,11 @@ Benchmark `tensor_product(V(c1), V(c2))` for Dynkin type `DT`.
 Semisimple.jl is always benchmarked cold (cache cleared per sample).
 """
 function run_tensor_case(
-  label, ::Type{DT}, c1, c2;
+  label, DT::DynkinType, c1, c2;
   samples=20,
   samples_oscar=20,
   skip_large_oscar=false,
-) where {DT}
+)
   R_n = rank(DT)
   c1_tup = NTuple{R_n,Int}(c1)
   c2_tup = NTuple{R_n,Int}(c2)
@@ -216,8 +215,8 @@ function run_tensor_case(
   # warmup: compile all code paths and populate any warm cache used outside timing
   _bench_lie_tensor_cold(DT, c1_tup, c2_tup)
   tp = tensor_product(
-    WeightLatticeElem(DT, SVector{R_n,Int}(c1_tup)),
-    WeightLatticeElem(DT, SVector{R_n,Int}(c2_tup)),
+    WeightLatticeElem(DT, c1_tup),
+    WeightLatticeElem(DT, c2_tup),
   )
   n_irreps = length(tp.terms)
 
@@ -270,31 +269,31 @@ function run_tensor_case(
 end
 
 """
-    run_lr_bk_case(label, ::Type{TypeA{N}}, c1, c2; samples, samples_oscar)
+    run_lr_bk_case(label, DT::DynkinType, c1, c2; samples, samples_oscar)
 
 3-way benchmark for Type A: LR (cold) vs BK (cold) vs Oscar.
 """
 function run_lr_bk_case(
-  label, ::Type{TypeA{N}}, c1, c2;
+  label, DT::DynkinType, c1, c2;
   samples=100,
   samples_oscar=50,
   skip_large_oscar=false,
-) where {N}
+)
   c1_tup = NTuple{N,Int}(c1)
   c2_tup = NTuple{N,Int}(c2)
 
   # warmup
-  _bench_lie_lr_cold(TypeA{N}, c1_tup, c2_tup)
-  _bench_lie_bk_cold(TypeA{N}, c1_tup, c2_tup)
+  _bench_lie_lr_cold(TypeA(N), c1_tup, c2_tup)
+  _bench_lie_bk_cold(TypeA(N), c1_tup, c2_tup)
   tp = lr_tensor_product(
-    WeightLatticeElem(TypeA{N}, SVector{N,Int}(c1_tup)),
-    WeightLatticeElem(TypeA{N}, SVector{N,Int}(c2_tup)),
+    WeightLatticeElem(DT, c1_tup),
+    WeightLatticeElem(DT, c2_tup),
   )
   n_irreps = length(tp.terms)
 
-  b_lr = @benchmark _bench_lie_lr_cold($(TypeA{N}), $c1_tup, $c2_tup) evals = 1 samples =
+  b_lr = @benchmark _bench_lie_lr_cold($(TypeA(N)), $c1_tup, $c2_tup) evals = 1 samples =
     samples
-  b_bk = @benchmark _bench_lie_bk_cold($(TypeA{N}), $c1_tup, $c2_tup) evals = 1 samples =
+  b_bk = @benchmark _bench_lie_bk_cold($(TypeA(N)), $c1_tup, $c2_tup) evals = 1 samples =
     samples
 
   b_oscar = nothing
@@ -357,39 +356,39 @@ end
 
 section_header_tp("§1  General tensor product  (bench.jl §6 cases)")
 
-run_tensor_case("A₃  V(ω₁)⊗V(ω₁)", TypeA{3}, [1, 0, 0], [1, 0, 0])
-run_tensor_case("A₃  V(ω₁)⊗V(ω₂)", TypeA{3}, [1, 0, 0], [0, 1, 0])
-run_tensor_case("A₃  V(ω₂)⊗V(ω₂)", TypeA{3}, [0, 1, 0], [0, 1, 0])
-run_tensor_case("A₄  V(ω₁)⊗V(ω₁)", TypeA{4}, [1, 0, 0, 0], [1, 0, 0, 0])
-run_tensor_case("B₃  V(ω₁)⊗V(ω₁)", TypeB{3}, [1, 0, 0], [1, 0, 0])
-run_tensor_case("B₃  V(ω₃)⊗V(ω₃)  (spinor)", TypeB{3}, [0, 0, 1], [0, 0, 1])
-run_tensor_case("C₃  V(ω₁)⊗V(ω₁)", TypeC{3}, [1, 0, 0], [1, 0, 0])
-run_tensor_case("D₄  V(ω₁)⊗V(ω₃)", TypeD{4}, [1, 0, 0, 0], [0, 0, 1, 0])
+run_tensor_case("A₃  V(ω₁)⊗V(ω₁)", TypeA(3), [1, 0, 0], [1, 0, 0])
+run_tensor_case("A₃  V(ω₁)⊗V(ω₂)", TypeA(3), [1, 0, 0], [0, 1, 0])
+run_tensor_case("A₃  V(ω₂)⊗V(ω₂)", TypeA(3), [0, 1, 0], [0, 1, 0])
+run_tensor_case("A₄  V(ω₁)⊗V(ω₁)", TypeA(4), [1, 0, 0, 0], [1, 0, 0, 0])
+run_tensor_case("B₃  V(ω₁)⊗V(ω₁)", TypeB(3), [1, 0, 0], [1, 0, 0])
+run_tensor_case("B₃  V(ω₃)⊗V(ω₃)  (spinor)", TypeB(3), [0, 0, 1], [0, 0, 1])
+run_tensor_case("C₃  V(ω₁)⊗V(ω₁)", TypeC(3), [1, 0, 0], [1, 0, 0])
+run_tensor_case("D₄  V(ω₁)⊗V(ω₃)", TypeD(4), [1, 0, 0, 0], [0, 0, 1, 0])
 run_tensor_case("G₂  V(ω₁)⊗V(ω₁)", TypeG2, [1, 0], [1, 0])
 run_tensor_case("G₂  V(ω₂)⊗V(ω₂)  (adj)", TypeG2, [0, 1], [0, 1])
 run_tensor_case("F₄  V(ω₄)⊗V(ω₄)", TypeF4, [0, 0, 0, 1], [0, 0, 0, 1])
 run_tensor_case(
   "E₆  V(ω₁)⊗V(ω₆)",
-  TypeE{6}, [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1],
+  TypeE(6), [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1],
 )
 run_tensor_case(
   "E₆  V(ω₁)⊗V(ω₁)",
-  TypeE{6}, [1, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0];
+  TypeE(6), [1, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0];
   samples=10, samples_oscar=10,
 )
 run_tensor_case(
   "E₈  V(ω₈)⊗V(ω₈)  (adj)",
-  TypeE{8}, [0, 0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 1];
+  TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 1];
   samples=10, samples_oscar=10,
 )
 run_tensor_case(
   "E₈  V(ω₁)⊗V(ω₈)",
-  TypeE{8}, [1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1];
+  TypeE(8), [1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1];
   samples=10, samples_oscar=10,
 )
 run_tensor_case(
   "E₈  V(ω₁)⊗V(ω₄)",
-  TypeE{8}, [1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 0];
+  TypeE(8), [1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0, 0];
   samples=5, samples_oscar=5,
 )
 
@@ -399,35 +398,35 @@ run_tensor_case(
 
 section_header_lrbk("§2  Type A — LR vs BK vs Oscar  (bench.jl §7 cases)")
 
-run_lr_bk_case("A₃  V(ω₁)⊗V(ω₁)", TypeA{3}, [1, 0, 0], [1, 0, 0])
-run_lr_bk_case("A₃  V(ω₂)⊗V(ω₂)", TypeA{3}, [0, 1, 0], [0, 1, 0])
-run_lr_bk_case("A₃  V(2ω₁)⊗V(2ω₁)", TypeA{3}, [2, 0, 0], [2, 0, 0])
-run_lr_bk_case("A₅  V(ω₁)⊗V(ω₁)", TypeA{5}, [1, 0, 0, 0, 0], [1, 0, 0, 0, 0])
-run_lr_bk_case("A₅  V(ω₂)⊗V(ω₂)", TypeA{5}, [0, 1, 0, 0, 0], [0, 1, 0, 0, 0])
-run_lr_bk_case("A₅  V(2ω₁)⊗V(2ω₁)", TypeA{5}, [2, 0, 0, 0, 0], [2, 0, 0, 0, 0])
+run_lr_bk_case("A₃  V(ω₁)⊗V(ω₁)", TypeA(3), [1, 0, 0], [1, 0, 0])
+run_lr_bk_case("A₃  V(ω₂)⊗V(ω₂)", TypeA(3), [0, 1, 0], [0, 1, 0])
+run_lr_bk_case("A₃  V(2ω₁)⊗V(2ω₁)", TypeA(3), [2, 0, 0], [2, 0, 0])
+run_lr_bk_case("A₅  V(ω₁)⊗V(ω₁)", TypeA(5), [1, 0, 0, 0, 0], [1, 0, 0, 0, 0])
+run_lr_bk_case("A₅  V(ω₂)⊗V(ω₂)", TypeA(5), [0, 1, 0, 0, 0], [0, 1, 0, 0, 0])
+run_lr_bk_case("A₅  V(2ω₁)⊗V(2ω₁)", TypeA(5), [2, 0, 0, 0, 0], [2, 0, 0, 0, 0])
 run_lr_bk_case(
   "A₅  V(ω₁+ω₂)⊗V(ω₁+ω₄)",
-  TypeA{5}, [1, 1, 0, 0, 0], [1, 0, 0, 1, 0],
+  TypeA(5), [1, 1, 0, 0, 0], [1, 0, 0, 1, 0],
 )
 run_lr_bk_case(
   "A₇  V(ω₁)⊗V(ω₁)",
-  TypeA{7}, [1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+  TypeA(7), [1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
 )
 run_lr_bk_case(
   "A₇  V(ω₂)⊗V(ω₂)",
-  TypeA{7}, [0, 1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0],
+  TypeA(7), [0, 1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0],
 )
 run_lr_bk_case(
   "A₇  V(ω₃)⊗V(ω₃)",
-  TypeA{7}, [0, 0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0],
+  TypeA(7), [0, 0, 1, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0],
 )
 run_lr_bk_case(
   "A₉  V(ω₁)⊗V(ω₁)",
-  TypeA{9}, [1, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0, 0],
+  TypeA(9), [1, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0, 0],
 )
 run_lr_bk_case(
   "A₉  V(ω₂)⊗V(ω₂)",
-  TypeA{9}, [0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0],
+  TypeA(9), [0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0],
 )
 
 # ═══════════════════════════════════════════════════════════════════════════════
