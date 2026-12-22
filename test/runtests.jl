@@ -959,6 +959,15 @@ end
   @test length(dw1) == 2
   @test WeightLatticeElem(TypeA{1}, [3]) in dw1
   @test WeightLatticeElem(TypeA{1}, [1]) in dw1
+
+  # sorted by the height of hw - μ, starting from hw itself
+  for (DT, v) in [(TypeC{3}, [1, 1, 1]), (TypeG2, [2, 2]), (TypeE{6}, [1, 0, 1, 0, 0, 1])]
+    hw = WeightLatticeElem(DT, v)
+    dw = dominant_weights(hw)
+    heights = [sum(cartan_matrix_inverse(DT) * (hw - μ).vec) for μ in dw]
+    @test first(dw) == hw
+    @test issorted(heights) && allunique(dw)
+  end
 end
 
 # ═══════════════════════════════════════════════════════════════════════

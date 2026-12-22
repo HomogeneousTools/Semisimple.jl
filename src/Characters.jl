@@ -668,16 +668,13 @@ function dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
   cached !== nothing && return cached
 
   RS = RootSystem(DT)
-  S, B_omega_S = omega_bilinear_form_scaled(DT)
   dom_result = _dominant_character_kernel(
     λ.vec,
     cartan_matrix(DT),
-    cartan_matrix_inverse(DT),
+    cartan_symmetrizer(DT),
     RS.positive_roots_list,
     RS.refl,
     _dominant_character_type_data(DT),
-    S,
-    B_omega_S,
     _type_name(DT),
   )
 
@@ -694,23 +691,21 @@ end
 Base.@constprop :none function _dominant_character_kernel(
   λ_vec::SVector{R,Int},
   C::SMatrix{R,R,Int},
-  Cinv::SMatrix{R,R,Rational{Int}},
+  d::SVector{R,Int},
   pos_roots::Vector{SVector{R,Int}},
   refl::Matrix{UInt},
   type_data::DominantCharacterTypeData{R},
-  S::Int,
-  B_omega_S::SMatrix{R,R,Int},
   type_name::String,
 ) where {R}
   # ─── Phase 1: compute dominant weights below λ ─────────────────────
-  dom_weights = _dominant_weights_kernel(λ_vec, C, Cinv, pos_roots)
+  dom_weights = _dominant_weights_kernel(λ_vec, C, pos_roots)
 
   # Build dominant-weight → index map for fast lookup
   n_dom = length(dom_weights)
   dom_index = Dict{SVector{R,Int},Int}()
   sizehint!(dom_index, n_dom)
   for i in 1:n_dom
-    dom_index[dom_weights[i]] = i
+    dom_index[first(dom_weights[i])] = i
   end
 
   # Dominant multiplicities array (indexed by dom_index).
@@ -726,15 +721,6 @@ Base.@constprop :none function _dominant_character_kernel(
   α_dot_α = type_data.α_dot_α
   dα = type_data.dα
 
-  ρ_vec = SVector{R,Int}(ntuple(_ -> 1, Val(R)))
-
-  # ─── Precompute ‖μ+ρ‖² for each dominant weight ───────────────────
-  λρ_vec = λ_vec + ρ_vec
-  first_term_S = 0
-  for j in 1:R, i in 1:R
-    first_term_S += λρ_vec[i] * B_omega_S[i, j] * λρ_vec[j]
-  end
-
   # Workspace for conjugate_dominant_weight (reusable MVector)
   v_work = MVector{R,Int}(undef)
 
@@ -745,7 +731,7 @@ Base.@constprop :none function _dominant_character_kernel(
   # dom_weights is sorted by decreasing height, so index 1 = λ.
   # We process indices 2..n_dom (each weight is below λ).
   for idx in 2:n_dom
-    μ_vec = dom_weights[idx]
+    μ_vec, depth = dom_weights[idx]   # depth = λ - μ in simple roots
     Σ = BigInt(0)
 
     # ── gather_roots: merge W_μ-equivalent roots ──────────────────────
@@ -831,26 +817,24 @@ Base.@constprop :none function _dominant_character_kernel(
     end
 
     if !iszero(Σ)
-      μρ_vec = μ_vec + ρ_vec
-      second_term_S = 0
-      @inbounds for j in 1:R, i in 1:R
-        second_term_S += μρ_vec[i] * B_omega_S[i, j] * μρ_vec[j]
+      # ‖λ+ρ‖² - ‖μ+ρ‖² = (λ-μ, λ+μ+2ρ), where (α_i, ω_j) = d_i δ_ij
+      denom = 0
+      @inbounds for i in 1:R
+        denom += depth[i] * d[i] * (λ_vec[i] + μ_vec[i] + 2)
       end
-
-      denom_S = first_term_S - second_term_S
-      iszero(denom_S) && throw(
+      iszero(denom) && throw(
         DomainError(
           μ_vec,
           "Freudenthal formula for type $type_name and highest weight $λ_vec has zero denominator at μ=$μ_vec",
         ),
       )
 
-      numerator = 2 * S * Σ
-      mult, rem = divrem(numerator, denom_S)
+      numerator = 2 * Σ
+      mult, rem = divrem(numerator, denom)
       iszero(rem) || throw(
         DomainError(
-          (numerator=numerator, denominator=denom_S),
-          "Freudenthal formula for type $type_name and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom_S",
+          (numerator=numerator, denominator=denom),
+          "Freudenthal formula for type $type_name and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom",
         ),
       )
       dom_mults[idx] = mult
@@ -862,7 +846,7 @@ Base.@constprop :none function _dominant_character_kernel(
   sizehint!(dom_result, n_dom)
   for idx in 1:n_dom
     iszero(dom_mults[idx]) && continue
-    dom_result[dom_weights[idx]] = dom_mults[idx]
+    dom_result[first(dom_weights[idx])] = dom_mults[idx]
   end
 
   return dom_result
