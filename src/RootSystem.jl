@@ -176,6 +176,7 @@ function Base.:(==)(a::RootSystem{DT,R}, b::RootSystem{DT,R}) where {DT,R}
          a.refl == b.refl &&
          a.highest_coroot_idx == b.highest_coroot_idx
 end
+Base.hash(::RootSystem{DT}, h::UInt) where {DT} = hash(DT, h)
 
 """
     RootSystem(::Type{DT}) -> RootSystem{DT,R}

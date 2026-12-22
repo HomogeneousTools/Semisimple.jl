@@ -132,6 +132,7 @@ end
     α2 = simple_root(RS, 2)
 
     @test Semisimple._make_root_system_runtime(TypeA{17}) == RootSystem(TypeA{17})
+    @test hash(Semisimple._make_root_system_runtime(TypeA{2})) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
     @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
