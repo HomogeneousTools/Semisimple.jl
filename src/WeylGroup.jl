@@ -106,6 +106,7 @@ struct WeylGroupElem{DT<:DynkinType,R}
 end
 
 Base.parent(x::WeylGroupElem) = x.parent
+Base.copy(x::WeylGroupElem{DT,R}) where {DT,R} = WeylGroupElem{DT,R}(x.parent, copy(x.word))
 
 """
     word(x::WeylGroupElem) -> Vector{UInt8}
@@ -391,7 +392,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
   lock(_longest_element_lock)
   try
     cached = _typedict_get(_longest_element_cache, DT)
-    cached === nothing || return cached::WeylGroupElem{DT,R}
+    cached === nothing || return copy(cached::WeylGroupElem{DT,R})
     w0 = one(W)
     wt = MVector{R,Int}(ntuple(j -> 1, R))
     C = cartan_matrix(DT)
@@ -410,7 +411,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
       end
       found || break
     end
-    _typedict_set!(_longest_element_cache, DT, w0)
+    _typedict_set!(_longest_element_cache, DT, copy(w0))
     return w0
   finally
     unlock(_longest_element_lock)

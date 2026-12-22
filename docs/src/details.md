@@ -320,8 +320,8 @@ true
     caches are internally locked by LRUCache.jl, so concurrent cache-populating
     calls such as [`dominant_character`](@ref) or [`tensor_product`](@ref)
     cannot corrupt them; at worst two threads compute the same uncached entry
-    twice. Cached dictionaries are returned by reference and must not be
-    mutated.
+    twice. Cached results are returned as copies, so mutating one does not
+    affect later calls.
 
     **Safe:** Using Semisimple.jl from a single thread (the default)
 
