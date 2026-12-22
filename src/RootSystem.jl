@@ -421,7 +421,7 @@ julia> simple_root(RootSystem(TypeA{2}), 1)
 ```
 """
 function simple_root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
-  @boundscheck 1 <= i <= R || throw(BoundsError("simple root index $i out of range"))
+  1 <= i <= R || throw(BoundsError(RS, i))
   return RootSpaceElem{DT,R}(RS.positive_roots_list[i])
 end
 
@@ -548,7 +548,7 @@ function root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
   elseif np < i <= 2 * np
     return negative_root(RS, i - np)
   else
-    throw(BoundsError("root index $i out of range"))
+    throw(BoundsError(RS, i))
   end
 end
 
