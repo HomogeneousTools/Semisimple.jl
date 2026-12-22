@@ -85,6 +85,8 @@ end
     diag = dynkin_diagram(TypeA{2})
 
     @test TypeB(3) isa TypeB{3}
+    @test TypeA(Int32(3)) === TypeA{3}()
+    @test TypeE(big(6)) === TypeE{6}()
     @test Semisimple.is_valid_dynkin_type(TypeF4)
     @test Semisimple.is_valid_dynkin_type(TypeG2)
     @test Semisimple._invalid_dynkin_type_message(TypeF4) == "TypeF4 is valid"

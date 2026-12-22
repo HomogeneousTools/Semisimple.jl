@@ -65,7 +65,7 @@ struct TypeA{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeA(n::Integer) = TypeA{n}()
+TypeA(n::Integer) = TypeA{Int(n)}()
 
 """
     TypeB{N} <: SimpleDynkinType
@@ -89,7 +89,7 @@ struct TypeB{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeB(n::Integer) = TypeB{n}()
+TypeB(n::Integer) = TypeB{Int(n)}()
 
 """
     TypeC{N} <: SimpleDynkinType
@@ -113,7 +113,7 @@ struct TypeC{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeC(n::Integer) = TypeC{n}()
+TypeC(n::Integer) = TypeC{Int(n)}()
 
 """
     TypeD{N} <: SimpleDynkinType
@@ -137,7 +137,7 @@ struct TypeD{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeD(n::Integer) = TypeD{n}()
+TypeD(n::Integer) = TypeD{Int(n)}()
 
 # ─── Exceptional types ──────────────────────────────────────────────────────
 
@@ -161,7 +161,7 @@ struct TypeE{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeE(n::Integer) = TypeE{n}()
+TypeE(n::Integer) = TypeE{Int(n)}()
 
 """
     TypeF4 <: SimpleDynkinType
