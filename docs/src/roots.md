@@ -1,15 +1,15 @@
 # Root systems
 
-A root system is determined by its Dynkin type.  Semisimple.jl caches one immutable
-`RootSystem` singleton per type, so constructing the same type twice returns
-the same object.
+A root system is determined by its Dynkin type.  It is computed once
+and stored in the Dynkin type, so constructing the same root system twice returns
+the same data.
 
 ## Creating a root system
 
 ```jldoctest roots
 julia> using Semisimple
 
-julia> RS = RootSystem(TypeA{3})
+julia> RS = RootSystem(TypeA(3))
 Root system of type A3, rank 3 with 6 positive roots
 
 julia> n_roots(RS)
@@ -44,7 +44,7 @@ julia> 2 * α1
 2α1
 
 julia> coefficients(α1)
-3-element StaticArraysCore.SVector{3, Int64} with indices SOneTo(3):
+3-element Vector{Int64}:
  1
  0
  0
@@ -188,16 +188,16 @@ For the **dual root system** (Langlands dual, swapping B↔C), the corresponding
 **dual Coxeter labels** and **dual Coxeter number** ``h^\vee``.
 
 ```jldoctest roots
-julia> c_coeff = coxeter_coefficients(TypeA{3})
-3-element StaticArraysCore.SVector{3, Int64} with indices SOneTo(3):
+julia> c_coeff = coxeter_coefficients(TypeA(3))
+3-element Vector{Int64}:
  1
  1
  1
 
-julia> coxeter_number(TypeA{3})
+julia> coxeter_number(TypeA(3))
 4
 
-julia> cartan_determinant(TypeA{3})
+julia> cartan_determinant(TypeA(3))
 4
 ```
 
@@ -205,7 +205,7 @@ For multiply-laced types like ``\mathrm{G}_2``:
 
 ```jldoctest roots
 julia> c_coeff_G2 = coxeter_coefficients(TypeG2)
-2-element StaticArraysCore.SVector{2, Int64} with indices SOneTo(2):
+2-element Vector{Int64}:
  3
  2
 
@@ -227,11 +227,11 @@ degrees_fundamental_invariants
 ### A2
 
 ```jldoctest roots
-julia> RS2 = RootSystem(TypeA{2})
+julia> RS2 = RootSystem(TypeA(2))
 Root system of type A2, rank 2 with 3 positive roots
 
 julia> [positive_root(RS2, i) for i in 1:3]
-3-element Vector{RootSpaceElem{TypeA{2}, 2}}:
+3-element Vector{RootSpaceElem}:
  α1
  α2
  α1 + α2
@@ -243,7 +243,7 @@ julia> highest_short_root(RS2)
 α1 + α2
 
 julia> coefficients(highest_coroot(RS2))
-2-element StaticArraysCore.SVector{2, Int64} with indices SOneTo(2):
+2-element Vector{Int64}:
  1
  1
 ```
@@ -268,7 +268,7 @@ julia> highest_short_root(RS_G2)
 2α1 + α2
 
 julia> coefficients(highest_coroot(RS_G2))
-2-element StaticArraysCore.SVector{2, Int64} with indices SOneTo(2):
+2-element Vector{Int64}:
  2
  3
 ```
@@ -276,7 +276,7 @@ julia> coefficients(highest_coroot(RS_G2))
 ### B2
 
 ```jldoctest roots
-julia> RS_B2 = RootSystem(TypeB{2});
+julia> RS_B2 = RootSystem(TypeB(2));
 
 julia> highest_root(RS_B2)
 α1 + 2α2
@@ -285,7 +285,7 @@ julia> highest_short_root(RS_B2)
 α1 + α2
 
 julia> coefficients(highest_coroot(RS_B2))
-2-element StaticArraysCore.SVector{2, Int64} with indices SOneTo(2):
+2-element Vector{Int64}:
  2
  1
 ```

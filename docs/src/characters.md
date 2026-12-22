@@ -10,14 +10,14 @@ highest weights.
 ```jldoctest chars
 julia> using Semisimple
 
-julia> ω1 = fundamental_weight(TypeA{3}, 1);
+julia> ω1 = fundamental_weight(TypeA(3), 1);
 
-julia> ω2 = fundamental_weight(TypeA{3}, 2);
+julia> ω2 = fundamental_weight(TypeA(3), 2);
 
 julia> V = WeylCharacter(ω1)   # irreducible V(ω1)
 A3(1, 0, 0)
 
-julia> WeylCharacter(TypeA{3})   # zero character (additive identity)
+julia> WeylCharacter(TypeA(3))   # zero character (additive identity)
 0
 
 julia> is_effective(V)
@@ -66,8 +66,8 @@ true
 ```
 
 ```@docs
-Base.:*(::WeylCharacter{DT,R}, ::WeylCharacter{DT,R}) where {DT,R}
-Base.:^(::WeylCharacter{DT,R}, ::Integer) where {DT,R}
+Base.:*(::WeylCharacter, ::WeylCharacter)
+Base.:^(::WeylCharacter, ::Integer)
 ```
 
 ### In-place mutation
@@ -75,7 +75,7 @@ Base.:^(::WeylCharacter{DT,R}, ::Integer) where {DT,R}
 For performance-critical loops, use `add!` and `addmul!`:
 
 ```jldoctest chars
-julia> result = WeylCharacter(TypeA{3});
+julia> result = WeylCharacter(TypeA(3));
 
 julia> add!(result, V);
 
@@ -100,8 +100,8 @@ Semisimple.jl uses three related but distinct character representations:
 | Name | Julia representation | Meaning |
 |---|---|---|
 | `WeylCharacter` | `Dict{WeightLatticeElem,Int}` in the `terms` field | irreducible decomposition in the representation ring |
-| Full weight character | `Dict{SVector{R,Int},BigInt}` from [`freudenthal_formula`](@ref) | multiplicity of every weight |
-| Dominant character | `Dict{SVector{R,Int},BigInt}` from [`dominant_character`](@ref) | multiplicity on dominant representatives of Weyl orbits |
+| Full weight character | `Dict{Vector{Int},BigInt}` from [`freudenthal_formula`](@ref) | multiplicity of every weight |
+| Dominant character | `Dict{Vector{Int},BigInt}` from [`dominant_character`](@ref) | multiplicity on dominant representatives of Weyl orbits |
 
 ## Character polynomials
 
@@ -118,7 +118,7 @@ of characters).
 Since character polynomials are **Weyl group invariant** (i.e., $\chi_\lambda(w \cdot \mu) = \chi_\lambda(\mu)$ for all $w \in W$), the full character is determined by its values on dominant weights. More precisely: each weight orbit under the Weyl group contains exactly one dominant weight, and all weights in an orbit have equal multiplicity.
 
 ```jldoctest chars
-julia> ω1_a2 = fundamental_weight(TypeA{2}, 1);
+julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 
 julia> full_mults = freudenthal_formula(ω1_a2);
 
@@ -146,12 +146,12 @@ reconstructing the full character from the dominant character is straightforward
 [`freudenthal_formula`](@ref) does internally.
 
 `dominant_character` computes this using Freudenthal's recursion formula and returns a
-`Dict{SVector{R,Int}, BigInt}` mapping dominant weight coordinates to multiplicities. This is the cached building block behind [`freudenthal_formula`](@ref), [`weight_multiplicity`](@ref), tensor products, Adams operators, and plethysms.
+`Dict{Vector{Int}, BigInt}` mapping dominant weight coordinates to multiplicities. This is the cached building block behind [`freudenthal_formula`](@ref), [`weight_multiplicity`](@ref), tensor products, Adams operators, and plethysms.
 
 This dominant character corresponds to the `domchar` output in LiE.
 
 ```jldoctest chars
-julia> ω1_a2 = fundamental_weight(TypeA{2}, 1);
+julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 
 julia> dc = dominant_character(ω1_a2);
 
@@ -171,7 +171,7 @@ dominant_character
 
 Compute the full weight multiplicity dictionary of an irreducible
 representation ``\mathrm{V}(\lambda)``. Returns a
-`Dict{SVector{R,Int}, BigInt}` mapping weight coordinates (in the
+`Dict{Vector{Int}, BigInt}` mapping weight coordinates (in the
 fundamental weight basis) to their multiplicities:
 
 ```jldoctest chars
@@ -190,7 +190,7 @@ representation ``\mathrm{V}(\omega_1 + \omega_2)`` has dimension 8, and
 the zero weight has multiplicity 2:
 
 ```jldoctest chars
-julia> adj = fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2);
+julia> adj = fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2);
 
 julia> weight_multiplicity(adj, zero(adj))
 2
@@ -218,7 +218,7 @@ A3(1, 1, 0) + A3(0, 0, 1)
 Tensor product of a weight with the trivial representation:
 
 ```jldoctest chars
-julia> ω3 = fundamental_weight(TypeA{3}, 3);
+julia> ω3 = fundamental_weight(TypeA(3), 3);
 
 julia> tensor_product(ω1, ω3)   # V(ω1) ⊗ V(ω3) contains trivial
 A3(1, 0, 1) + A3(0, 0, 0)
@@ -231,16 +231,16 @@ tensor product algorithm.  It is used automatically by
 `tensor_product` for type A inputs:
 
 ```jldoctest chars
-julia> ω1_a4 = fundamental_weight(TypeA{4}, 1);
+julia> ω1_a4 = fundamental_weight(TypeA(4), 1);
 
-julia> ω2_a4 = fundamental_weight(TypeA{4}, 2);
+julia> ω2_a4 = fundamental_weight(TypeA(4), 2);
 
 julia> lr_tensor_product(ω1_a4, ω2_a4)
 A4(1, 1, 0, 0) + A4(0, 0, 1, 0)
 ```
 
 ```jldoctest chars
-julia> λ = WeightLatticeElem(TypeA{4}, [2, 1, 0, 0]);
+julia> λ = WeightLatticeElem(TypeA(4), [2, 1, 0, 0]);
 
 julia> r = tensor_product(λ, λ);
 
@@ -278,12 +278,12 @@ dual
 ## Adams operators
 
 The Adams operator ``\psi^k`` scales every weight of ``\mathrm{V}(\lambda)``
-by ``k``. The result is returned as a `Dict{SVector{R,Int}, BigInt}` mapping
+by ``k``. The result is returned as a `Dict{Vector{Int}, BigInt}` mapping
 weight coordinates to multiplicities (not decomposed into irreducibles).
 Use [`character_from_weights`](@ref) to convert it to a `WeylCharacter`:
 
 ```jldoctest chars
-julia> ω1_a2 = fundamental_weight(TypeA{2}, 1);
+julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 
 julia> ψ2 = adams_operator(ω1_a2, 2);
 
@@ -295,7 +295,7 @@ The Newton identity connects Adams operators to symmetric/exterior powers:
 ``\psi^2(\mathrm{V}) = \mathrm{Sym}^2(\mathrm{V}) - \bigwedge^2(\mathrm{V})``:
 
 ```jldoctest chars
-julia> ψ2_char = character_from_weights(TypeA{2}, ψ2);
+julia> ψ2_char = character_from_weights(TypeA(2), ψ2);
 
 julia> ψ2_char == Sym(2, ω1_a2) - ⋀(2, ω1_a2)
 true
@@ -353,7 +353,7 @@ true
 For ``\mathrm{A}_n``, ``\bigwedge^k \mathrm{V}(\omega_1) = \mathrm{V}(\omega_k)``:
 
 ```jldoctest chars
-julia> ω = [fundamental_weight(TypeA{5}, i) for i in 1:5];
+julia> ω = [fundamental_weight(TypeA(5), i) for i in 1:5];
 
 julia> all(⋀(k, WeylCharacter(ω[1])) == WeylCharacter(ω[k]) for k in 1:5)
 true
@@ -507,12 +507,10 @@ Given a weight multiplicity dictionary (e.g. from an Adams operator),
 recover the Weyl character decomposition:
 
 ```jldoctest chars
-julia> using StaticArrays  # character_from_weights takes SVector-keyed input
+julia> m = Dict([1, 0, 0] => 1, [-1, 1, 0] => 1,
+                [0, -1, 1] => 1, [0, 0, -1] => 1);
 
-julia> m = Dict(SVector(1, 0, 0) => 1, SVector(-1, 1, 0) => 1,
-                SVector(0, -1, 1) => 1, SVector(0, 0, -1) => 1);
-
-julia> V_rec = character_from_weights(TypeA{3}, m);
+julia> V_rec = character_from_weights(TypeA(3), m);
 
 julia> is_irreducible(V_rec)
 true
@@ -526,7 +524,7 @@ true
 ### B₃: spin representation
 
 ```jldoctest chars
-julia> ω3_b3 = fundamental_weight(TypeB{3}, 3);
+julia> ω3_b3 = fundamental_weight(TypeB(3), 3);
 
 julia> degree(ω3_b3)   # 8-dim spin rep
 8
@@ -557,7 +555,7 @@ true
 ### E₈: adjoint representation
 
 ```jldoctest chars
-julia> ω8_e8 = fundamental_weight(TypeE{8}, 8);
+julia> ω8_e8 = fundamental_weight(TypeE(8), 8);
 
 julia> degree(ω8_e8)   # 248-dim adjoint
 248
@@ -588,12 +586,12 @@ length&nbsp;2. Equivalently, Semisimple.jl divides its internal bilinear form by
 dual Coxeter number).
 
 ```jldoctest chars
-julia> dynkin_index(fundamental_weight(TypeA{3}, 1))
+julia> dynkin_index(fundamental_weight(TypeA(3), 1))
 1//2
 
-julia> adj = adjoint_representation(TypeA{3});
+julia> adj = adjoint_representation(TypeA(3));
 
-julia> dynkin_index(highest_weight(adj)) == dual_coxeter_number(TypeA{3})
+julia> dynkin_index(highest_weight(adj)) == dual_coxeter_number(TypeA(3))
 true
 ```
 
@@ -604,43 +602,43 @@ The eigenvalue of the quadratic Casimir element on ``\mathrm{V}(λ)`` is
 This normalizes long roots to have squared length 2:
 
 ```jldoctest chars
-julia> casimir_eigenvalue(fundamental_weight(TypeA{3}, 1))
+julia> casimir_eigenvalue(fundamental_weight(TypeA(3), 1))
 15//4
 
-julia> casimir_eigenvalue(fundamental_weight(TypeB{3}, 3))
+julia> casimir_eigenvalue(fundamental_weight(TypeB(3), 3))
 21//4
 ```
 
 ### Congruency class
 
 ```jldoctest chars
-julia> congruency_class(fundamental_weight(TypeA{3}, 1))
+julia> congruency_class(fundamental_weight(TypeA(3), 1))
 1
 
-julia> congruency_class(fundamental_weight(TypeD{4}, 3))
+julia> congruency_class(fundamental_weight(TypeD(4), 3))
 (1, 0)
 ```
 
 ### Self-duality and Frobenius–Schur indicator
 
 ```jldoctest chars
-julia> is_self_dual(fundamental_weight(TypeB{3}, 1))
+julia> is_self_dual(fundamental_weight(TypeB(3), 1))
 true
 
-julia> frobenius_schur_indicator(fundamental_weight(TypeB{3}, 1))
+julia> frobenius_schur_indicator(fundamental_weight(TypeB(3), 1))
 1
 
-julia> frobenius_schur_indicator(fundamental_weight(TypeC{2}, 1))
+julia> frobenius_schur_indicator(fundamental_weight(TypeC(2), 1))
 -1
 
-julia> frobenius_schur_indicator(fundamental_weight(TypeA{2}, 1))
+julia> frobenius_schur_indicator(fundamental_weight(TypeA(2), 1))
 0
 ```
 
 ### Adjoint representation
 
 ```jldoctest chars
-julia> adj = adjoint_representation(TypeE{8});
+julia> adj = adjoint_representation(TypeE(8));
 
 julia> degree(adj)
 248

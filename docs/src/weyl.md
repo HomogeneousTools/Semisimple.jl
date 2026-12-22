@@ -13,10 +13,10 @@ convention for roots and weights.
 ```jldoctest weyl
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{3})
+julia> W = weyl_group(TypeA(3))
 Weyl group of type A3
 
-julia> weyl_order(TypeA{3})
+julia> weyl_order(TypeA(3))
 24
 ```
 
@@ -78,7 +78,7 @@ The Weyl group acts on the weight lattice. Right multiplication
 corresponds to the geometric reflection:
 
 ```jldoctest weyl
-julia> ω1 = fundamental_weight(TypeA{3}, 1);
+julia> ω1 = fundamental_weight(TypeA(3), 1);
 
 julia> ω1 * s1   # s1(ω1) = -ω1 + ω2
 -ω1 + ω2
@@ -88,13 +88,13 @@ julia> ω1 * s2   # s2(ω1) = ω1 (orthogonal)
 ```
 
 ```@docs
-Base.:*(::WeightLatticeElem{DT,R}, ::WeylGroupElem{DT,R}) where {DT,R}
+Base.:*(::WeightLatticeElem, ::WeylGroupElem)
 ```
 
 ## Action on roots
 
 ```jldoctest weyl
-julia> RS = RootSystem(TypeA{3});
+julia> RS = RootSystem(TypeA(3));
 
 julia> α1 = simple_root(RS, 1);
 
@@ -106,7 +106,7 @@ julia> α1 * s2   # s2(α1) = α1 + α2
 ```
 
 ```@docs
-Base.:*(::RootSpaceElem{DT,R}, ::WeylGroupElem{DT,R}) where {DT,R}
+Base.:*(::RootSpaceElem, ::WeylGroupElem)
 ```
 
 ## Weyl orbits
@@ -114,7 +114,7 @@ Base.:*(::RootSpaceElem{DT,R}, ::WeylGroupElem{DT,R}) where {DT,R}
 The orbit of a weight under the full Weyl group:
 
 ```jldoctest weyl
-julia> orbit = weyl_orbit(TypeA{3}, ω1);
+julia> orbit = weyl_orbit(TypeA(3), ω1);
 
 julia> length(orbit)   # |W/Stab(ω1)| = 4 for std rep of A3
 4
@@ -123,9 +123,9 @@ julia> length(orbit)   # |W/Stab(ω1)| = 4 for std rep of A3
 For the adjoint representation of ``\mathrm{A}_2``:
 
 ```jldoctest weyl
-julia> ω = fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2);
+julia> ω = fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2);
 
-julia> length(weyl_orbit(TypeA{2}, ω))
+julia> length(weyl_orbit(TypeA(2), ω))
 6
 ```
 
@@ -138,9 +138,9 @@ weyl_orbit
 All dominant weights ``\mu \leq \lambda`` (in the dominance order):
 
 ```jldoctest weyl
-julia> ω2 = fundamental_weight(TypeA{3}, 2);
+julia> ω2 = fundamental_weight(TypeA(3), 2);
 
-julia> dw = dominant_weights(TypeA{3}, ω1 + ω2);
+julia> dw = dominant_weights(TypeA(3), ω1 + ω2);
 
 julia> length(dw)
 2
@@ -164,26 +164,26 @@ julia> degree(ω2)   # ⋀² of standard = 6-dim
 julia> degree(ω1 + ω2)   # 20-dim rep
 20
 
-julia> degree(weyl_vector(TypeA{3}))   # ρ = ω1+ω2+ω3
+julia> degree(weyl_vector(TypeA(3)))   # ρ = ω1+ω2+ω3
 64
 ```
 
 A₂ examples:
 
 ```jldoctest weyl
-julia> ω1_a2 = fundamental_weight(TypeA{2}, 1);
+julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 
 julia> degree(ω1_a2)
 3
 
-julia> degree(ω1_a2 + fundamental_weight(TypeA{2}, 2))   # adjoint
+julia> degree(ω1_a2 + fundamental_weight(TypeA(2), 2))   # adjoint
 8
 ```
 
 The zero weight gives the trivial representation:
 
 ```jldoctest weyl
-julia> degree(WeightLatticeElem(TypeA{3}, [0, 0, 0]))
+julia> degree(WeightLatticeElem(TypeA(3), [0, 0, 0]))
 1
 ```
 
@@ -203,14 +203,14 @@ julia> import Semisimple: _borel_weil_bott
 julia> _borel_weil_bott(ω1)   # dominant weight → degree 0
 (0, ω1)
 
-julia> _borel_weil_bott(WeightLatticeElem(TypeA{3}, [-3, 2, 1]))
+julia> _borel_weil_bott(WeightLatticeElem(TypeA(3), [-3, 2, 1]))
 (1, ω1 + ω3)
 ```
 
 Singular weights give zero cohomology, and `_borel_weil_bott` returns `nothing`:
 
 ```jldoctest weyl
-julia> _borel_weil_bott(-weyl_vector(TypeA{3})) === nothing
+julia> _borel_weil_bott(-weyl_vector(TypeA(3))) === nothing
 true
 ```
 
@@ -230,7 +230,7 @@ A weight ``\lambda`` is **singular** when ``\langle \lambda + \rho, \alpha^\vee 
 for some positive root ``\alpha``. Singular weights give zero cohomology:
 
 ```jldoctest weyl
-julia> λ = WeightLatticeElem(TypeA{2}, [-1, 0]);
+julia> λ = WeightLatticeElem(TypeA(2), [-1, 0]);
 
 julia> is_singular(λ)
 true
@@ -295,15 +295,15 @@ left_coset_reps
 ## Weyl group orders
 
 ```jldoctest weyl
-julia> weyl_order(TypeA{3})
+julia> weyl_order(TypeA(3))
 24
 
-julia> weyl_order(TypeB{3})
+julia> weyl_order(TypeB(3))
 48
 
 julia> weyl_order(TypeG2)
 12
 
-julia> weyl_order(TypeE{8})
+julia> weyl_order(TypeE(8))
 696729600
 ```

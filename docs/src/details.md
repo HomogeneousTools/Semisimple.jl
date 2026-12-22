@@ -10,26 +10,22 @@ these caches is important for benchmarking and memory management.
 
 ### Available caches
 
-Semisimple.jl maintains ten internal caches. Six are unbounded `Dict` caches for
-small singletons and lookup tables; four are bounded `LRU` caches (from
+Data that depends only on the Dynkin type (root system, longest element, coset
+representatives, Freudenthal intermediates, Weyl dimension data) is computed on
+first use and stored in the [`DynkinType`](@ref) itself. Results that depend on
+weights are kept in four bounded `LRU` caches (from
 [LRUCache.jl](https://github.com/JuliaCollections/LRUCache.jl)) whose total
 memory budget is configurable at runtime via [`configure_caches!`](@ref).
 
 | Cache | Variable | Type | Purpose |
 |-------|----------|------|--------|
-| Root system | `Semisimple._root_system_cache` | `Dict` | Singleton `RootSystem` instances per Dynkin type |
-| Positive roots set | `Semisimple._positive_roots_set_cache` | `Dict` | Fast `is_positive_root` lookup sets |
-| Longest Weyl element | `Semisimple._longest_element_cache` | `Dict` | Cached longest element `w₀` per Dynkin type |
-| Coset representatives | `Semisimple._coset_reps_cache` | `Dict` | Weyl orbit coset reps for exceptional types |
-| Dominant character (type) | `Semisimple._dominant_character_type_cache` | `Dict` | Type-level Freudenthal intermediates |
-| Weyl dimension data | `Semisimple._weyl_dimension_data_cache` | `Dict` | Dimension formula denominator and scaled roots |
 | Dominant character | `Semisimple._dominant_character_cache` | `LRU` | Dominant weight multiplicities from Freudenthal's formula |
 | Tensor product | `Semisimple._tensor_cache` | `LRU` | Tensor product decompositions |
 | Symmetric power | `Semisimple._symmetric_power_cache` | `LRU` | Symmetric power decompositions |
 | Exterior power | `Semisimple._exterior_power_cache` | `LRU` | Exterior power decompositions |
 
-The six `Dict` caches are unbounded and persist for the lifetime of the Julia
-session.  The four `LRU` caches have a configurable memory budget (default:
+Data stored in a Dynkin type persists for the lifetime of the Julia session, or
+until [`clear_caches!`](@ref) is called.  The four `LRU` caches have a configurable memory budget (default:
 25 % of system RAM, minimum 256 MiB) and automatically evict least-recently-used
 entries when the budget is exceeded.
 
@@ -50,7 +46,7 @@ info = cache_info()
 println("Tensor cache: ", info.tensor.length, " entries (max ", info.tensor.maxsize, " bytes)")
 
 # Populate some caches by doing computations
-ω₁ = fundamental_weight(TypeE{8}, 1)
+ω₁ = fundamental_weight(TypeE(8), 1)
 freudenthal_formula(ω₁)
 tensor_product(ω₁, ω₁)
 
@@ -69,7 +65,7 @@ empty every cache at once:
 using Semisimple
 
 # Do some computations
-ω₁ = fundamental_weight(TypeA{2}, 1)
+ω₁ = fundamental_weight(TypeA(2), 1)
 tensor_product(ω₁, ω₁)
 freudenthal_formula(ω₁)
 symmetric_power(ω₁, 3)
@@ -125,13 +121,17 @@ disappear in three ways:
 - An LRU cache evicts least-recently-used entries when its memory budget is exceeded
 - Your Julia session ends
 
-Automatic eviction only affects the four bounded LRU caches.  The six
-unbounded `Dict` caches persist until cleared or session end.
+Automatic eviction only affects the four bounded LRU caches.  Data stored in a
+Dynkin type persists until cleared or session end.
 
 This design is safe because:
-- Dynkin types are immutable compile-time constants
-- Weights are immutable `SVector` objects
+- No function of the package modifies a weight, a root or the data of a Dynkin type
 - All cached functions are pure — re-computing an evicted entry always gives the same result
+
+!!! warning "Do not modify returned arrays"
+    [`coefficients`](@ref), [`cartan_matrix`](@ref) and the other accessors return
+    the stored array, not a copy. Modifying it changes the weight, the Dynkin type
+    or a cached result for the rest of the session.
 
 ## Precompilation
 
@@ -140,40 +140,17 @@ load the package with `using Semisimple`, the precompilation work has already be
 
 ### What gets precompiled
 
-The package precompiles the following operations for all simple Dynkin types up to rank 10
-(plus the exceptional types):
+A Dynkin type is an ordinary value, so no method is specialized on it or on its
+rank. Running every operation once therefore covers all types, including products
+and types of large rank. The workload runs the following operations for `A2`, `B2`
+and `A1 × A1`:
 
-**Dynkin types precompiled:**
-- `TypeA{1}` through `TypeA{10}`
-- `TypeB{2}` through `TypeB{10}`
-- `TypeC{2}` through `TypeC{10}`
-- `TypeD{3}` through `TypeD{10}`
-- `TypeE{6}`, `TypeE{7}`, `TypeE{8}`
-- `TypeF4`
-- `TypeG2`
-
-**Operations precompiled:**
 - `cartan_matrix`, `cartan_symmetrizer`, `cartan_bilinear_form`, `cartan_matrix_inverse`
-- `_make_root_system` (internal root system construction)
-- `_weyl_denominator`, `_weyl_dim_scaled_roots` (Weyl dimension formula internals)
-- `degree` (representation dimension)
-- `conjugate_dominant_weight` (dominant weight conjugation)
-- `conjugate_dominant_weight_with_length` (Borel–Weil–Bott hot path)
-- `weyl_orbit` (Weyl orbit generation)
+- `RootSystem`, `degree` and `weyl_orbit`
+- `conjugate_dominant_weight` and `conjugate_dominant_weight_with_length`
 - Weyl group actions (`*` operator for roots and weights with Weyl elements)
-- `freudenthal_formula` (weight multiplicities)
-- `dot_reduce` (weight normalization)
-- `tensor_product` (Brauer–Klimyk; Littlewood–Richardson rule for Type A)
-
-### Keeping precompilation affordable
-
-Covering 41 Dynkin types would be very expensive if every method were
-compiled separately per type.  Instead, the heavy numeric kernels (the
-Freudenthal recursion, the Weyl dimension formula, dominant-weight
-enumeration, and the Weyl-orbit traversal) are parametrized **by the rank
-only**, so for example A₇, B₇, C₇, D₇, and E₇ all share a single compiled
-kernel.  Only thin per-type wrappers remain, which keeps both precompilation
-time and the package-image size in check.
+- `freudenthal_formula`, `dot_reduce` and `tensor_product`
+- `dual`, `symmetric_power` and `exterior_power`
 
 To skip the precompile workload entirely (e.g. during development or in CI
 jobs that never call into the numeric routines), set the package preference:
@@ -196,48 +173,26 @@ immediately:
 using Semisimple
 
 # First call is fast due to precompilation
-@time degree(fundamental_weight(TypeE{8}, 1))  # ~0.001s
+@time degree(fundamental_weight(TypeE(8), 1))  # ~0.001s
 
 # Without precompilation, this would take ~0.5s for the first call
 ```
 
-### What is NOT precompiled
-
-Operations involving:
-- **Product Dynkin types** (e.g., `ProductDynkinType{Tuple{TypeA{2}, TypeB{3}}}`)
-- **Rank ≥ 11 simple types** (e.g., `TypeA{15}`)
-
-These will experience first-call latency but will be fast on subsequent calls
-(after JIT compilation).  Because the numeric kernels are shared per rank,
-the first-call latency for an uncovered type is limited to its thin wrappers.
-
 ## Performance characteristics
 
-### Compile-time vs. run-time
+### Data of a Dynkin type
 
-Semisimple.jl leverages Julia's type system and `@generated` functions to move
-selected computations to compile time, while larger derived data is computed
-once at runtime and cached per Dynkin type (keeping precompilation cheap):
-
-| Compile-Time (Type-Level) | Run-Time (cached per type) | Run-Time |
-|---------------------------|----------------------------|----------|
-| Dynkin type classification | Root system enumeration | Weight coordinate values |
-| Rank of Dynkin type | Weyl denominator product | Weight lattice arithmetic |
-| Cartan matrix entries | Reflection tables | Weyl orbit traversal |
-| Cartan symmetrizer, bilinear forms | Coset representatives | Freudenthal recursion |
-| | | Character multiplication |
-
-This means that `cartan_matrix(TypeE{8})` produces a compile-time constant `SMatrix`
-that is embedded directly into your compiled code — there's no matrix allocation at
-runtime. Root systems, by contrast, are built by a single shared routine on first
-use and memoized, so the construction cost (microseconds) is paid once per session.
+The rank, the Cartan matrix, its inverse, the symmetrizer and the bilinear forms are
+computed when a Dynkin type is first constructed. Types are interned, so constructing
+`TypeE(8)` again returns the same object. The root system and the other larger tables
+are computed on first use.
 
 ### Memory usage
 
 | Operation | Memory Footprint | Notes |
 |-----------|-----------------|-------|
-| `RootSystem{TypeE{8}}` | ~15 KB | Singleton, cached per type |
-| `WeightLatticeElem` | 8R bytes | R = rank; stored as `SVector{R,Int}` |
+| `RootSystem(TypeE(8))` | ~15 KB | Stored in the Dynkin type |
+| `WeightLatticeElem` | ~40 + 8R bytes | R = rank; stored as `Vector{Int}` |
 | `WeylGroupElem` | ~40 + L bytes | Word stored as `Vector{UInt8}`; L = word length |
 | `WeylCharacter` | ~24 + 40N bytes | N = number of terms in the character |
 | Freudenthal cache (E₈ adjoint) | ~40 KB | 3,875 weight multiplicities |
@@ -268,24 +223,25 @@ Semisimple.jl is designed for **complete type stability**:
 ```julia
 using Semisimple
 
-ω₁ = fundamental_weight(TypeE{8}, 1)
-typeof(ω₁)  # WeightLatticeElem{TypeE{8}, 8} — concrete type
+ω₁ = fundamental_weight(TypeE(8), 1)
+typeof(ω₁)  # WeightLatticeElem
 
 ch = freudenthal_formula(ω₁)
-typeof(ch)  # Dict{SVector{8, Int64}, BigInt} — concrete type
+typeof(ch)  # Dict{Vector{Int64}, BigInt}
 
 result = tensor_product(ω₁, ω₁)
-typeof(result)  # WeylCharacter{TypeE{8}, 8} — concrete type
+typeof(result)  # WeylCharacter
 ```
 
-All public APIs return concrete types, enabling aggressive compiler optimizations.
+The types do not depend on the Dynkin type, so containers of weights of different
+Dynkin types are concretely typed as well.
 There are **no type instabilities** in hot paths.
 
 ## Numerical precision
 
 All computations use **exact integer arithmetic** — there are no floating-point operations:
 
-- Weights are `SVector{R, Int}` — exact integer vectors
+- Weights are `Vector{Int}` — exact integer vectors
 - Irreducible multiplicities in a `WeylCharacter` are `Int`; weight
   multiplicities from the Freudenthal recursion are `BigInt` (they can exceed
   `typemax(Int64)` for large representations)
@@ -302,7 +258,7 @@ dimension ``2^{120}``, far beyond `typemax(Int64) ≈ 9.2 × 10^{18}`:
 ```jldoctest
 julia> using Semisimple
 
-julia> ρ = weyl_vector(TypeE{8});
+julia> ρ = weyl_vector(TypeE(8));
 
 julia> degree(ρ)
 1329227995784915872903807060280344576
@@ -314,9 +270,9 @@ true
 ## Thread safety
 
 !!! warning "Cache thread-safety guarantees are limited"
-    The small `Dict` singleton/type-data caches are protected by locks where
-    they are populated, except that lookups do not take the lock — so a reader
-    racing a first-time writer is unsynchronized. The bounded `LRU` character
+    Interning of Dynkin types is protected by a lock, and the data stored in a
+    Dynkin type is published atomically: at worst two threads compute the same
+    data twice. The bounded `LRU` character
     caches are internally locked by LRUCache.jl, so concurrent cache-populating
     calls such as [`dominant_character`](@ref) or [`tensor_product`](@ref)
     cannot corrupt them; at worst two threads compute the same uncached entry
@@ -341,9 +297,9 @@ Key differences:
 | Aspect | LiE (C) | Semisimple.jl (Julia) |
 |--------|---------|----------------|
 | **Language** | C (CWEB literate programming) | Julia (pure Julia) |
-| **Type system** | Runtime `group` structs | Compile-time Dynkin type parameters |
-| **Cartan matrices** | Runtime matrix allocation | Compile-time `SMatrix` constants |
-| **Caching** | Permanent "long-life" objects | Bounded `LRU` caches + `Dict` singletons |
+| **Type system** | Runtime `group` structs | Runtime `DynkinType` values |
+| **Cartan matrices** | Runtime matrix allocation | Stored in the `DynkinType` |
+| **Caching** | Permanent "long-life" objects | Bounded `LRU` caches + data stored in the `DynkinType` |
 | **Hot performance** | Fast (compiled C) | Fast (JIT-compiled, with caching) |
 | **Cold performance** | Instant (no compilation) | Slow first call (JIT overhead) |
 
@@ -354,17 +310,12 @@ For cold operations, LiE is faster due to no JIT compilation delay.
 
 Semisimple.jl follows these design principles:
 
-1. **Type-level dispatch at the API surface** — Use Julia's type system to specialize the
-   user-facing layer for each Dynkin type, while the heavy numeric kernels are shared per
-   rank so they are compiled only once for e.g. A₇/B₇/C₇/D₇/E₇
-2. **Compile-time constants where they pay** — `@generated` Cartan data; larger derived
-   data (root systems, Weyl dimension data) is computed once at runtime and memoized
-3. **Immutability** — All core types are immutable for thread safety and optimization
-4. **Caching** — Trade memory for speed by memoizing expensive computations
-5. **Minimal dependencies** — StaticArrays.jl, LRUCache.jl, PrecompileTools.jl, Preferences.jl, and LinearAlgebra (stdlib)
-6. **Pure Julia** — No C/Fortran, enabling introspection and compilation to other targets
-
-These principles enable aggressive compiler optimizations while maintaining mathematical rigor.
+1. **Dynkin types are values** — Every method is compiled once, for all Dynkin types
+2. **Data lives in the Dynkin type** — Cartan data is computed on construction, root
+   systems and Weyl dimension data on first use
+3. **Caching** — Trade memory for speed by memoizing expensive computations
+4. **Minimal dependencies** — LRUCache.jl, PrecompileTools.jl, Preferences.jl, and LinearAlgebra (stdlib)
+5. **Pure Julia** — No C/Fortran, enabling introspection and compilation to other targets
 
 ### Weyl orbit traversal
 
@@ -392,18 +343,9 @@ cache_info
 These are internal functions not part of the public API.  They are
 documented here for contributors and advanced users.
 
-### Root system internals
-
-```@docs
-Semisimple._root_system_cache
-Semisimple._make_root_system_runtime
-```
-
 ### Weyl group internals
 
 ```@docs
-Semisimple._weyl_denominator
-Semisimple._weyl_dim_scaled_roots
 Semisimple._explain_rmul
 Semisimple.weylloop
 ```
@@ -429,7 +371,6 @@ Semisimple._tensor_characters
 
 ```@docs
 Semisimple._weight_to_partition
-Semisimple._partition_to_weight
 Semisimple._lr_coefficients
 Semisimple._n_tableaux
 ```
