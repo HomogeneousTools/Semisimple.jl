@@ -541,15 +541,11 @@ function _expand_dominant_orbits(
   ::Type{DT}, dom_mults::Dict{SVector{R,Int},BigInt}, k::Integer
 ) where {DT,R}
   scale = Int(k)
-  v_buf = Vector{Int}(undef, R)
   multiplicities = Dict{SVector{R,Int},BigInt}()
   for (μ_vec, m) in dom_mults
     iszero(m) && continue
-    for i in 1:R
-      v_buf[i] = μ_vec[i]
-    end
-    weylloop(DT, v_buf) do tmp
-      multiplicities[SVector{R,Int}(ntuple(i -> scale * tmp[i], Val(R)))] = m
+    weylloop(DT, μ_vec) do w
+      multiplicities[scale * w] = m
     end
   end
 

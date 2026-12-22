@@ -94,7 +94,6 @@ function clear_caches!()
   empty!(_root_system_cache)
   empty!(_positive_roots_set_cache)
   empty!(_longest_element_cache)
-  empty!(_coset_reps_cache)
   empty!(_dominant_character_type_cache)
   empty!(_weyl_dimension_data_cache)
   # LRU caches
@@ -127,7 +126,6 @@ function cache_info()
     root_system=(length=length(_root_system_cache),),
     positive_roots_set=(length=length(_positive_roots_set_cache),),
     longest_element=(length=length(_longest_element_cache),),
-    coset_reps=(length=length(_coset_reps_cache),),
     dominant_character_type=(length=length(_dominant_character_type_cache),),
     weyl_dimension_data=(length=length(_weyl_dimension_data_cache),),
     dominant_character=(

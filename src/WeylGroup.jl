@@ -654,8 +654,8 @@ function weyl_orbit(::Type{DT}, w::WeightLatticeElem{DT,R}) where {DT<:DynkinTyp
   # captures rank-typed state, so the traversal it instantiates is shared by
   # all Dynkin types of rank R.
   vecs = SVector{R,Int}[]
-  weylloop(DT, Vector{Int}(w.vec)) do tmp
-    push!(vecs, SVector{R,Int}(tmp))
+  weylloop(DT, w.vec) do v
+    push!(vecs, v)
   end
   return [WeightLatticeElem{DT,R}(v) for v in vecs]
 end

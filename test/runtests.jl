@@ -227,25 +227,6 @@ end
     @test weyl_dimension(TypeA{2}, [1, 0]) == 3
     @test weyl_dimension(TypeA{2}(), [1, 0]) == 3
   end
-
-  @testset "Weylloop constants" begin
-    @test Semisimple._weylloop_subtype(TypeE{6}) == :D
-    @test Semisimple._weylloop_subtype(TypeE{7}) == :A
-    @test Semisimple._weylloop_subtype(TypeE{8}) == :D
-    @test Semisimple._weylloop_subtype(TypeF4) == :B
-    @test Semisimple._weylloop_subtype(TypeG2) == :A
-    @test Semisimple._weylloop_eps_dim(TypeE{6}) == 6
-    @test Semisimple._weylloop_eps_dim(TypeE{7}) == 8
-    @test Semisimple._weylloop_eps_dim(TypeE{8}) == 8
-    @test Semisimple._weylloop_eps_dim(TypeF4) == 4
-    @test Semisimple._weylloop_eps_dim(TypeG2) == 3
-    @test Semisimple._weylloop_perm_size(TypeE{6}) == 5
-    @test Semisimple._weylloop_perm_size(TypeE{7}) == 8
-    @test Semisimple._weylloop_perm_size(TypeE{8}) == 8
-    @test Semisimple._weylloop_perm_size(TypeF4) == 4
-    @test Semisimple._weylloop_perm_size(TypeG2) == 3
-    @test length(Semisimple._build_coset_reps(TypeE{7})) == 72
-  end
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2358,25 +2339,26 @@ end
   end
 end
 
-@testset "Weylloop ε-basis roundtrip" begin
-  # Test that _w2e! followed by _e2w! is the identity for all simple types.
-  # Uses deterministic pseudo-random weight vectors to avoid a Random dependency.
-  simple_types = [
-    TypeA{4}, TypeB{3}, TypeC{3}, TypeD{5},
-    TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2,
+@testset "Weyl orbits" begin
+  for DT in [
+    TypeA{1}, TypeA{4}, TypeB{3}, TypeC{3}, TypeD{5}, TypeE{6}, TypeE{7}, TypeE{8},
+    TypeF4, TypeG2, ProductDynkinType{Tuple{TypeB{2},TypeA{3}}},
   ]
-  for DT in simple_types
     R = rank(DT)
-    ED = Semisimple._weylloop_eps_dim(DT)
-    e = zeros(Int, ED)
-    w2 = zeros(Int, R)
-    for trial in 1:100
-      w = [((trial * 7 + i * 13) % 11) - 5 for i in 1:R]
-      Semisimple._w2e!(DT, e, w)
-      Semisimple._e2w!(DT, w2, e)
-      @test w2 == w
+    ω = fundamental_weights(DT)
+    # the orbit is a union of orbits if it is stable under simple reflections, and
+    # a single one if moreover exactly one of its elements is dominant
+    for λ in (zero(ω[1]), ω[1], ω[R], ω[1] + 2ω[R])
+      orbit = weyl_orbit(λ)
+      elements = Set(orbit)
+      @test length(elements) == length(orbit)
+      @test all(w * gen(weyl_group(DT), i) in elements for w in orbit for i in 1:R)
+      @test filter(is_dominant, orbit) == [λ]
+      # any other element gives the same orbit
+      @test Set(weyl_orbit(last(orbit))) == elements
     end
   end
+  @test length(weyl_orbit(weyl_vector(TypeA{5}))) == weyl_order(TypeA{5})
 end
 
 # ═══════════════════════════════════════════════════════════════════════
