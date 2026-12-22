@@ -585,12 +585,20 @@ julia> sub_dynkin_type_with_ordering(TypeD{4}, [2, 3, 4])
 ```
 """
 function sub_dynkin_type_with_ordering(::Type{DT}, vertices) where {DT<:DynkinType}
-  nodes = collect(Int, vertices)
+  return _sub_dynkin_type_with_ordering(
+    _cartan_matrix_data(DT), _type_name(DT), collect(Int, vertices)
+  )
+end
+
+# Value-level core, compiled once instead of per ambient type.
+function _sub_dynkin_type_with_ordering(
+  C::Matrix{Int}, type_name::String, nodes::Vector{Int}
+)
   isempty(nodes) && throw(ArgumentError("the vertex set needs to be non-empty"))
-  allunique(nodes) || throw(ArgumentError("repeated vertex in $vertices"))
-  all(node -> 1 <= node <= rank(DT), nodes) ||
-    throw(ArgumentError("vertex out of range for $(_type_name(DT))"))
-  described, ordering = _classify_cartan_matrix(cartan_matrix(DT)[nodes, nodes])
+  allunique(nodes) || throw(ArgumentError("repeated vertex in $nodes"))
+  all(node -> 1 <= node <= size(C, 1), nodes) ||
+    throw(ArgumentError("vertex out of range for $type_name"))
+  described, ordering = _classify_cartan_matrix(C[nodes, nodes])
   factors = DataType[_simple_dynkin_type(fam, rk) for (fam, rk) in described]
   return _combine_dynkin_factors(factors), nodes[ordering]
 end
