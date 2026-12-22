@@ -291,8 +291,6 @@ end
 # ─── Group operations ───────────────────────────────────────────────────────
 
 function Base.:*(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot multiply elements from different Weyl groups"))
   result = WeylGroupElem{DT,R}(parent(x), copy(x.word))
   for s in y.word
     rmul!(result, s)
@@ -487,9 +485,6 @@ true
 ```
 """
 function bruhat_leq(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot compare elements from different Weyl groups"))
-
   lx = length(x)
   ly = length(y)
   lx > ly && return false
