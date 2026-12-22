@@ -284,38 +284,20 @@ end
 # ─── Arithmetic ──────────────────────────────────────────────────────────────
 
 function Base.:+(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  result = copy(V.terms)
-  for (λ, m) in W.terms
-    new_m = get(result, λ, 0) + m
-    if iszero(new_m)
-      delete!(result, λ)
-    else
-      result[λ] = new_m
-    end
-  end
-  return WeylCharacter{DT,R}(result)
+  return addmul!(WeylCharacter{DT,R}(copy(V.terms)), W, 1)
 end
 
 function Base.:-(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  result = copy(V.terms)
-  for (λ, m) in W.terms
-    new_m = get(result, λ, 0) - m
-    if iszero(new_m)
-      delete!(result, λ)
-    else
-      result[λ] = new_m
-    end
-  end
-  return WeylCharacter{DT,R}(result)
+  return addmul!(WeylCharacter{DT,R}(copy(V.terms)), W, -1)
 end
 
 Base.:-(V::WeylCharacter{DT,R}) where {DT,R} = WeylCharacter{DT,R}(
-  Dict(λ => -m for (λ, m) in V.terms)
+  Dict(λ => Base.checked_neg(m) for (λ, m) in V.terms)
 )
 
 function Base.:*(a::Integer, V::WeylCharacter{DT,R}) where {DT,R}
   iszero(a) && return WeylCharacter(DT)
-  return WeylCharacter{DT,R}(Dict(λ => a * m for (λ, m) in V.terms))
+  return WeylCharacter{DT,R}(Dict(λ => Base.checked_mul(Int(a), m) for (λ, m) in V.terms))
 end
 
 Base.:*(V::WeylCharacter, a::Integer) = a * V
@@ -387,21 +369,15 @@ true
 ```
 """
 function add!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  for (λ, m) in W.terms
-    new_m = get(V.terms, λ, 0) + m
-    if iszero(new_m)
-      delete!(V.terms, λ)
-    else
-      V.terms[λ] = new_m
-    end
-  end
-  return V
+  return addmul!(V, W, 1)
 end
 
 """
     addmul!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}, c::Integer) -> WeylCharacter{DT,R}
 
 Add `c * W` into `V` in-place, modifying `V`. Returns `V`.
+
+Coefficients are `Int`s; an `OverflowError` is thrown if one does not fit.
 
 # Examples
 ```jldoctest
@@ -418,7 +394,7 @@ true
 function addmul!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}, c::Integer) where {DT,R}
   iszero(c) && return V
   for (λ, m) in W.terms
-    new_m = get(V.terms, λ, 0) + c * m
+    new_m = Base.checked_add(get(V.terms, λ, 0), Base.checked_mul(Int(c), m))
     if iszero(new_m)
       delete!(V.terms, λ)
     else
@@ -472,7 +448,7 @@ function tensor_product(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {D
   for (λ, m) in V.terms
     for (μ, n) in W.terms
       t = tensor_product(λ, μ)
-      addmul!(result, t, m * n)
+      addmul!(result, t, Base.checked_mul(m, n))
     end
   end
   return result
@@ -2342,7 +2318,7 @@ function _tensor_characters(
       # V(λ) ⊗ V(μ) via Brauer–Klimyk
       dom_λ = dominant_character(λ)
       bk = _brauer_klimyk_dominant(dom_λ, μ)
-      addmul!(result, bk, m_λ * m_μ)
+      addmul!(result, bk, Base.checked_mul(m_λ, m_μ))
     end
   end
   filter!(p -> !iszero(p.second), result.terms)
