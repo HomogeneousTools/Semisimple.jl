@@ -152,7 +152,7 @@ regression tracking.
 - [StaticArrays.jl](https://github.com/JuliaArrays/StaticArrays.jl) — static vectors as input (test only)
 - [Documenter.jl](https://github.com/JuliaDocs/Documenter.jl) — documentation and doctests (docs only)
 
-Julia ≥ 1.9 required.
+Julia ≥ 1.10 required.
 
 ## License
 
