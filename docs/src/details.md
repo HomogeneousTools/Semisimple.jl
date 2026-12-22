@@ -395,7 +395,6 @@ documented here for contributors and advanced users.
 ### Root system internals
 
 ```@docs
-Semisimple._root_system_cache
 Semisimple._make_root_system_runtime
 ```
 

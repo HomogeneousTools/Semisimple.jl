@@ -177,6 +177,9 @@ function Base.:(==)(a::RootSystem{DT,R}, b::RootSystem{DT,R}) where {DT,R}
          a.highest_coroot_idx == b.highest_coroot_idx
 end
 
+const _root_system_cache = Dict{Type,Any}()
+const _root_system_lock = ReentrantLock()
+
 """
     RootSystem(::Type{DT}) -> RootSystem{DT,R}
 
@@ -192,9 +195,6 @@ julia> RootSystem(TypeA{2}) === RootSystem(TypeA{2})
 true
 ```
 """
-const _root_system_cache = Dict{Type,Any}()
-const _root_system_lock = ReentrantLock()
-
 function RootSystem(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
