@@ -144,6 +144,7 @@ end
     @test Semisimple._make_root_system_runtime(TypeA{17}) == RootSystem(TypeA{17})
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
+    @test_throws DimensionMismatch RootSpaceElem(TypeA{2}, [1, 1, 1])
     @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
     @test α1 * 2 == RootSpaceElem(TypeA{2}, [2, 0])
     @test hash(α1, UInt(0)) == hash(simple_root(RS, 1), UInt(0))

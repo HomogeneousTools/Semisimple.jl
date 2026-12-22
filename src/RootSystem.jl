@@ -50,8 +50,7 @@ function RootSpaceElem(::Type{DT}, v::NTuple{R,Int}) where {DT<:DynkinType,R}
 end
 
 function RootSpaceElem(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType}
-  R = rank(DT)
-  return RootSpaceElem(DT, SVector{R,Int}(v...))
+  return RootSpaceElem(DT, SVector{rank(DT),Int}(v))
 end
 
 """

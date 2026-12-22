@@ -85,14 +85,15 @@ end
 function WeightLatticeElem(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType}
   R = rank(DT)
   n = length(v)
-  if n > R
-    @warn "weight vector has length $n but $(DT) has rank $R; truncating to first $R entries"
-    return WeightLatticeElem(DT, SVector{R,Int}(v[1:R]...))
-  elseif n < R
-    return WeightLatticeElem(DT, SVector{R,Int}(v..., ntuple(_ -> 0, R - n)...))
-  else
-    return WeightLatticeElem(DT, SVector{R,Int}(v...))
-  end
+  n > R && _warn_truncated_weight(string(DT), n, R)
+  return WeightLatticeElem{DT,R}(
+    SVector{R,Int}(ntuple(i -> i <= n ? Int(v[begin + i - 1]) : 0, Val(R)))
+  )
+end
+
+# Out of line so that the logging machinery is compiled once, not per Dynkin type.
+@noinline function _warn_truncated_weight(type_name::String, n::Int, R::Int)
+  @warn "weight vector has length $n but $type_name has rank $R; truncating to first $R entries"
 end
 
 coefficients(w::WeightLatticeElem) = w.vec
