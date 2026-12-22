@@ -837,8 +837,12 @@ coxeter_number(dt::DynkinType) = coxeter_number(typeof(dt))
     dual_coxeter_number(::Type{DT}) -> Int
     dual_coxeter_number(dt::DT) -> Int
 
-Return the **dual Coxeter number** ``h^\\vee`` of the Dynkin type, which is the Coxeter
-number of the Langlands dual root system.
+Return the **dual Coxeter number** ``h^\\vee = 1 + \\sum_i n_i^\\vee`` of the Dynkin type,
+where the ``n_i^\\vee`` are the [`dual_coxeter_coefficients`](@ref).
+
+This is not the Coxeter number of the Langlands dual root system, which equals ``h``:
+for ``\\mathrm{B}_3`` we have ``h^\\vee = 5``, but ``\\mathrm{B}_3`` and
+``\\mathrm{C}_3`` both have ``h = 6``.
 
 # Examples
 ```jldoctest
