@@ -238,8 +238,12 @@ is_valid_dynkin_type(::Type{TypeE{N}}) where {N} = N in (6, 7, 8)
 is_valid_dynkin_type(::Type{TypeF4}) = true
 is_valid_dynkin_type(::Type{TypeG2}) = true
 
-function is_valid_dynkin_type(::Type{ProductDynkinType{Ts}}) where {Ts}
-  all(T <: SimpleDynkinType && is_valid_dynkin_type(T) for T in Ts.parameters)
+# `:foldable`: a pure function of the type, but the loop over heterogeneous
+# factors is otherwise re-run on every `rank` call instead of being folded.
+Base.@assume_effects :foldable function is_valid_dynkin_type(
+  ::Type{ProductDynkinType{Ts}}
+) where {Ts}
+  return all(T <: SimpleDynkinType && is_valid_dynkin_type(T) for T in Ts.parameters)
 end
 
 _invalid_dynkin_type_message(::Type{TypeA{N}}) where {N} =
@@ -385,7 +389,7 @@ rank(::Type{TypeE{N}}) where {N} = (check_dynkin_type(TypeE{N}); N)
 rank(::Type{TypeF4}) = 4
 rank(::Type{TypeG2}) = 2
 
-function rank(::Type{ProductDynkinType{Ts}}) where {Ts}
+Base.@assume_effects :foldable function rank(::Type{ProductDynkinType{Ts}}) where {Ts}
   check_dynkin_type(ProductDynkinType{Ts})
   return sum(rank, fieldtypes(Ts))
 end
