@@ -503,8 +503,11 @@ end
 """
     bruhat_descendants(w::WeylGroupElem) -> Vector{WeylGroupElem}
 
-Return the immediate Bruhat descendants obtained by right-multiplying by
-simple reflections in the right descent set.
+Return the elements ``ws_i`` for `i` in the right descent set of `w`.
+
+These are the elements covered by `w` in the right *weak* order. Each is also covered by
+`w` in the Bruhat order, but in general that has more covers: ``s_1s_2`` covers both
+``s_1`` and ``s_2``, and only the first is returned.
 
 # Examples
 ```jldoctest
