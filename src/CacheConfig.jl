@@ -75,14 +75,13 @@ end
 """
     clear_caches!()
 
-Empty every internal cache in Semisimple.jl (both bounded Dict caches and
-LRU caches).
+Empty the LRU caches, and discard the data stored in the Dynkin types.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
 
-julia> ω1 = fundamental_weight(TypeA{2}, 1);
+julia> ω1 = fundamental_weight(TypeA(2), 1);
 
 julia> tensor_product(ω1, ω1);  # populates caches
 
@@ -90,13 +89,17 @@ julia> clear_caches!()
 ```
 """
 function clear_caches!()
-  # Bounded singletons (Dict)
-  empty!(_root_system_cache)
-  empty!(_positive_roots_set_cache)
-  empty!(_longest_element_cache)
-  empty!(_coset_reps_cache)
-  empty!(_dominant_character_type_cache)
-  empty!(_weyl_dimension_data_cache)
+  # Lazily computed per-type data
+  lock(_lock) do
+    for dt in values(_interned)
+      @atomic dt.rootdata = nothing
+      @atomic dt.rootset = nothing
+      @atomic dt.weyldim = nothing
+      @atomic dt.domdata = nothing
+      @atomic dt.w0 = nothing
+      @atomic dt.cosets = nothing
+    end
+  end
   # LRU caches
   empty!(_dominant_character_cache)
   empty!(_tensor_cache)
@@ -124,12 +127,7 @@ true
 """
 function cache_info()
   return (
-    root_system=(length=length(_root_system_cache),),
-    positive_roots_set=(length=length(_positive_roots_set_cache),),
-    longest_element=(length=length(_longest_element_cache),),
-    coset_reps=(length=length(_coset_reps_cache),),
-    dominant_character_type=(length=length(_dominant_character_type_cache),),
-    weyl_dimension_data=(length=length(_weyl_dimension_data_cache),),
+    dynkin_types=(length=length(_interned),),
     dominant_character=(
       length=length(_dominant_character_cache), maxsize=_dominant_character_cache.maxsize
     ),
