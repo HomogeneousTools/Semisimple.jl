@@ -2493,6 +2493,7 @@ c(λ) = \\frac{2\\,(λ,\\, λ + 2ρ)}{(θ, θ)}
 
 where ``(\\cdot,\\cdot)`` is the Cartan bilinear form and ``θ`` is the
 highest root. The normalization ensures long roots have squared length 2.
+For a product type this is done on each simple factor, and the eigenvalues add up.
 
 # Examples
 ```jldoctest
@@ -2512,6 +2513,14 @@ function casimir_eigenvalue(λ::WeightLatticeElem{DT,R}) where {DT,R}
   θ = highest_root(RS)
   θ_w = WeightLatticeElem{DT,R}(cartan_matrix(DT) * θ.vec)
   return 2 * dot(λ, λ + 2 * ρ) // dot(θ_w, θ_w)
+end
+
+function casimir_eigenvalue(λ::WeightLatticeElem{DT}) where {DT<:ProductDynkinType}
+  return sum(1:n_components(DT)) do i
+    T = component_type(DT, i)
+    offset = component_offsets(DT)[i]
+    casimir_eigenvalue(WeightLatticeElem(T, λ.vec[(offset + 1):(offset + rank(T))]))
+  end
 end
 
 """

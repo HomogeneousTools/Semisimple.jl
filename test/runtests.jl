@@ -2268,6 +2268,14 @@ end
       2 * dot(ω3_b3, ω3_b3 + 2 * ρ_b3) // dot(θ_b3_w, θ_b3_w)
     @test casimir_eigenvalue(ω3_b3) == 21//4
 
+    # Product types are normalized on each factor separately
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+    @test casimir_eigenvalue(fundamental_weight(PT, 1)) == casimir_eigenvalue(ω1)
+    @test casimir_eigenvalue(fundamental_weight(PT, 5)) == casimir_eigenvalue(ω3_b3)
+    @test casimir_eigenvalue(fundamental_weight(PT, 1) + fundamental_weight(PT, 5)) ==
+      casimir_eigenvalue(ω1) + casimir_eigenvalue(ω3_b3)
+    @test_throws ArgumentError casimir_eigenvalue(-fundamental_weight(PT, 5))
+
     # C2(0) = 0
     z = zero(WeightLatticeElem{TypeA{2},2})
     @test casimir_eigenvalue(z) == 0
