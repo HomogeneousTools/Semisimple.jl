@@ -2242,6 +2242,10 @@ end
     # Zero weight has index 0
     @test dynkin_index(zero(WeightLatticeElem{TypeA{2},2})) == 0
 
+    # A product type has one index per factor, not a single one
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    @test_throws ArgumentError dynkin_index(fundamental_weight(PT, 1))
+
     # Index additivity for tensor products: ℓ(V⊗W) = ℓ(V)dim(W) + dim(V)ℓ(W)
     ω1 = fundamental_weight(TypeA{3}, 1)
     ω2 = fundamental_weight(TypeA{3}, 2)
