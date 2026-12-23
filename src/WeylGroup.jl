@@ -674,11 +674,11 @@ end
 # ─── Dominant weights ────────────────────────────────────────────────────────
 
 # Rank-level core of `dominant_weights`, compiled once per rank R and shared
-# by all families.  Returns the dominant weights as coordinate vectors, sorted
-# by decreasing level (the first entry is `λ` itself).
+# by all families.  Returns the dominant weights as pairs `μ => λ - μ`, with `μ`
+# in fundamental weight and `λ - μ` in simple root coordinates, sorted by
+# decreasing level (the first entry is `λ` itself).
 Base.@constprop :none function _dominant_weights_kernel(
-  λ::SVector{R,Int}, C::SMatrix{R,R,Int}, Cinv::SMatrix{R,R,Rational{Int}},
-  pos_roots::Vector{SVector{R,Int}},
+  λ::SVector{R,Int}, C::SMatrix{R,R,Int}, pos_roots::Vector{SVector{R,Int}}
 ) where {R}
   # Positive roots in weight coords: column j of C = weight coords of αⱼ
   # For root v = Σ vᵢ αᵢ: weight coord j = Σᵢ C[j,i] vᵢ = (Cv)ⱼ
@@ -689,32 +689,19 @@ Base.@constprop :none function _dominant_weights_kernel(
     pos_roots_w[k] = SVector{R,Int}(ntuple(j -> sum(C[j, i] * α_root[i] for i in 1:R), R))
   end
 
-  result = Set{SVector{R,Int}}([λ])
-  todo = [λ]
-
-  while !isempty(todo)
-    new_todo = SVector{R,Int}[]
-    for w in todo
-      for α_w in pos_roots_w
-        w_sub = w - α_w
-        if all(>=(0), w_sub) && w_sub ∉ result
-          push!(result, w_sub)
-          push!(new_todo, w_sub)
-        end
+  seen = Set{SVector{R,Int}}([λ])
+  weights = [λ => zero(SVector{R,Int})]
+  for (w, depth) in weights   # grows while we iterate over it
+    for k in 1:n_pos
+      w_sub = w - pos_roots_w[k]
+      if all(>=(0), w_sub) && w_sub ∉ seen
+        push!(seen, w_sub)
+        push!(weights, w_sub => depth + pos_roots[k])
       end
     end
-    todo = new_todo
   end
 
-  # Compute level vector: transforms ω-coords to root height.
-  # Level of μ below hw = dot(level_vec, hw - μ) / det(C)
-  # For sorting we just use dot(level_vec, μ) (higher = closer to hw).
-  # Twice the column sums of C⁻¹ are the coefficients of 2ρ^∨, hence integers.
-  level_vec = SVector{R,Int}(ntuple(j -> Int(2 * sum(Cinv[i, j] for i in 1:R)), Val(R)))
-
-  weights = collect(result)
-  levels = Int[sum(w .* level_vec) for w in weights]
-  return weights[sortperm(levels; rev=true)]
+  return sort!(weights; by=p -> sum(last(p)))
 end
 
 """
@@ -739,10 +726,8 @@ julia> length(dominant_weights(λ))
 function dominant_weights(::Type{DT}, hw::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
   is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
   RS = RootSystem(DT)
-  vecs = _dominant_weights_kernel(
-    hw.vec, cartan_matrix(DT), cartan_matrix_inverse(DT), RS.positive_roots_list
-  )
-  return [WeightLatticeElem{DT,R}(v) for v in vecs]
+  weights = _dominant_weights_kernel(hw.vec, cartan_matrix(DT), RS.positive_roots_list)
+  return [WeightLatticeElem{DT,R}(v) for (v, _) in weights]
 end
 
 function dominant_weights(hw::WeightLatticeElem{DT,R}) where {DT,R}
