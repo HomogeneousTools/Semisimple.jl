@@ -706,6 +706,17 @@ end
   @test reflect(ω1, highest_root(RS)) == -ω2
   @test_throws ArgumentError reflect(w, RootSpaceElem(DT, [2, 0]))
 
+  # Pairing with coroots: ⟨α∨, λ⟩ = 2(α, λ)/(α, α)
+  for T in (TypeA{3}, TypeB{3}, TypeC{3}, TypeD{4}, TypeF4, TypeG2,
+    ProductDynkinType{Tuple{TypeA{1},TypeB{2}}})
+    RS_T = RootSystem(T)
+    λ = WeightLatticeElem(T, ntuple(i -> 2i - 3, rank(T)))
+    for (α, c) in zip(positive_roots(RS_T), positive_coroots(RS_T))
+      @test coroot_pairing(λ, c) == 2 * dot(α, λ) // dot(α, α)
+      @test coroot_pairing(α, c) == 2
+    end
+  end
+
   # Conjugation to dominant chamber
   w_neg = WeightLatticeElem(DT, [-1, 2])
   w_dom = conjugate_dominant_weight(w_neg)
