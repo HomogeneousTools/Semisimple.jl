@@ -19,24 +19,23 @@ Recognised preferences (set via `Preferences.set_preferences!`):
 | `ext_power_frac`      | `Float64` | 0.15                |
 """
 function _apply_cache_preferences!()
-  budget = @load_preference("cache_budget", _default_cache_budget())::Int
-  dom_frac = @load_preference("dominant_frac", _DEFAULT_DOMINANT_FRAC)::Float64
-  ten_frac = @load_preference("tensor_frac", _DEFAULT_TENSOR_FRAC)::Float64
-  sym_frac = @load_preference("sym_power_frac", _DEFAULT_SYM_POWER_FRAC)::Float64
-  ext_frac = @load_preference("ext_power_frac", _DEFAULT_EXT_POWER_FRAC)::Float64
-
-  _resize_caches!(budget, dom_frac, ten_frac, sym_frac, ext_frac)
-  return nothing
+  return configure_caches!(;
+    budget=@load_preference("cache_budget", _default_cache_budget()),
+    dominant_frac=@load_preference("dominant_frac", _DEFAULT_DOMINANT_FRAC),
+    tensor_frac=@load_preference("tensor_frac", _DEFAULT_TENSOR_FRAC),
+    sym_power_frac=@load_preference("sym_power_frac", _DEFAULT_SYM_POWER_FRAC),
+    ext_power_frac=@load_preference("ext_power_frac", _DEFAULT_EXT_POWER_FRAC),
+  )
 end
 
-function _resize_caches!(budget::Int, dom_frac::Float64, ten_frac::Float64,
-  sym_frac::Float64, ext_frac::Float64)
-  LRUCache.resize!(_dominant_character_cache; maxsize=_cache_maxsize(budget, dom_frac))
-  LRUCache.resize!(_tensor_cache; maxsize=_cache_maxsize(budget, ten_frac))
-  LRUCache.resize!(_symmetric_power_cache; maxsize=_cache_maxsize(budget, sym_frac))
-  LRUCache.resize!(_exterior_power_cache; maxsize=_cache_maxsize(budget, ext_frac))
-  return nothing
-end
+# The settings in effect, so that `configure_caches!` can change some and keep the rest.
+const _cache_settings = Ref((
+  budget=_default_cache_budget(),
+  dominant_frac=_DEFAULT_DOMINANT_FRAC,
+  tensor_frac=_DEFAULT_TENSOR_FRAC,
+  sym_power_frac=_DEFAULT_SYM_POWER_FRAC,
+  ext_power_frac=_DEFAULT_EXT_POWER_FRAC,
+))
 
 """
     configure_caches!(; budget=nothing, dominant_frac=nothing, tensor_frac=nothing,
@@ -56,19 +55,26 @@ julia> configure_caches!(budget = 512 * 1024^2)  # 512 MiB total
 ```
 """
 function configure_caches!(;
-  budget::Union{Int,Nothing}=nothing,
-  dominant_frac::Union{Float64,Nothing}=nothing,
-  tensor_frac::Union{Float64,Nothing}=nothing,
-  sym_power_frac::Union{Float64,Nothing}=nothing,
-  ext_power_frac::Union{Float64,Nothing}=nothing,
+  budget::Union{Integer,Nothing}=nothing,
+  dominant_frac::Union{Real,Nothing}=nothing,
+  tensor_frac::Union{Real,Nothing}=nothing,
+  sym_power_frac::Union{Real,Nothing}=nothing,
+  ext_power_frac::Union{Real,Nothing}=nothing,
 )
-  b = something(budget, _default_cache_budget())
-  df = something(dominant_frac, _DEFAULT_DOMINANT_FRAC)
-  tf = something(tensor_frac, _DEFAULT_TENSOR_FRAC)
-  sf = something(sym_power_frac, _DEFAULT_SYM_POWER_FRAC)
-  ef = something(ext_power_frac, _DEFAULT_EXT_POWER_FRAC)
+  old = _cache_settings[]
+  b = Int(something(budget, old.budget))
+  df = Float64(something(dominant_frac, old.dominant_frac))
+  tf = Float64(something(tensor_frac, old.tensor_frac))
+  sf = Float64(something(sym_power_frac, old.sym_power_frac))
+  ef = Float64(something(ext_power_frac, old.ext_power_frac))
 
-  _resize_caches!(b, df, tf, sf, ef)
+  LRUCache.resize!(_dominant_character_cache; maxsize=_cache_maxsize(b, df))
+  LRUCache.resize!(_tensor_cache; maxsize=_cache_maxsize(b, tf))
+  LRUCache.resize!(_symmetric_power_cache; maxsize=_cache_maxsize(b, sf))
+  LRUCache.resize!(_exterior_power_cache; maxsize=_cache_maxsize(b, ef))
+  _cache_settings[] = (
+    budget=b, dominant_frac=df, tensor_frac=tf, sym_power_frac=sf, ext_power_frac=ef
+  )
   return nothing
 end
 
@@ -109,8 +115,8 @@ end
     cache_info() -> NamedTuple
 
 Return a snapshot of the current cache occupancy.  Each entry is a
-`NamedTuple` with fields `length` (number of entries) and `maxsize`
-(capacity in bytes).
+`NamedTuple` with a field `length` (number of entries); for the bounded LRU
+caches there is also `maxsize` (capacity in bytes).
 
 # Examples
 ```jldoctest

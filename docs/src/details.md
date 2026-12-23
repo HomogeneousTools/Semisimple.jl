@@ -229,18 +229,19 @@ once at runtime and cached per Dynkin type (keeping precompilation cheap):
 
 This means that `cartan_matrix(TypeE{8})` produces a compile-time constant `SMatrix`
 that is embedded directly into your compiled code — there's no matrix allocation at
-runtime. Root systems, by contrast, are built by a single shared routine on first
+runtime. From rank 17 on these matrices are built at run time instead, because such large
+literals take too long to compile. Root systems, by contrast, are built by a single shared routine on first
 use and memoized, so the construction cost (microseconds) is paid once per session.
 
 ### Memory usage
 
 | Operation | Memory Footprint | Notes |
 |-----------|-----------------|-------|
-| `RootSystem{TypeE{8}}` | ~15 KB | Singleton, cached per type |
+| `RootSystem{TypeE{8}}` | ~23 KB | Singleton, cached per type |
 | `WeightLatticeElem` | 8R bytes | R = rank; stored as `SVector{R,Int}` |
 | `WeylGroupElem` | ~40 + L bytes | Word stored as `Vector{UInt8}`; L = word length |
-| `WeylCharacter` | ~24 + 40N bytes | N = number of terms in the character |
-| Freudenthal cache (E₈ adjoint) | ~40 KB | 3,875 weight multiplicities |
+| `WeylCharacter` | 8R + 9 bytes per slot | A `Dict` with at least 16 slots, at most two thirds of them filled |
+| `freudenthal_formula` (E₈ adjoint) | ~77 KB | 241 weights; only the 2 dominant ones are cached |
 
 For large-scale computations (e.g., thousands of E₈ tensor products), the
 character-related LRU caches will automatically evict old entries once their
@@ -251,19 +252,22 @@ budget, or [`clear_caches!`](@ref) to free memory immediately.
 
 | Operation | Time Complexity | Notes |
 |-----------|----------------|-------|
-| `degree(λ)` | O(N²) | N = number of positive roots |
-| `freudenthal_formula(λ)` | O(M·N) | M = |{μ : μ ≤ λ}| dominant weights |
-| `tensor_product(λ, μ)` (BK) | O(M·W·d) | W = Weyl group order, d = dim V(smaller weight) |
-| `tensor_product(λ, μ)` (LR, Type A) | O(n³) | n = max(|λ|, |μ|); much faster than BK |
-| `symmetric_power(λ, k)` | O(k²·T) | T = cost of one tensor product |
-| `weyl_orbit(λ)` | O(W·R·R) | W = orbit size ≤ Weyl order, R = rank |
+| `degree(λ)` | O(N·R) | N = number of positive roots, R = rank |
+| `dominant_character(λ)` | O(M·N·ℓ) foldings | M = number of dominant weights, ℓ = length of the root strings |
+| `freudenthal_formula(λ)` | O(n·R) | n = number of weights, after `dominant_character(λ)` |
+| `tensor_product(λ, μ)` (BK) | O(n) foldings | n = number of weights of the smaller representation |
+| `tensor_product(λ, μ)` (LR, Type A) | output-dependent | at least the number of irreducible summands, with multiplicity |
+| `symmetric_power(λ, k)` | O(k²·T) | T = cost of one product ``ψ^r(\mathrm{V}) \otimes \mathrm{Sym}^j(\mathrm{V})`` |
+| `weyl_orbit(λ)` | O(W·R) | W = orbit size ≤ Weyl order |
+
+A *folding* moves a weight to the dominant chamber, with at most N reflections of cost O(R).
 
 For reproducible performance measurements, see the benchmark scripts in
 `benchmark/`.
 
 ## Type stability
 
-Semisimple.jl is designed for **complete type stability**:
+Semisimple.jl is designed for **type stability**:
 
 ```julia
 using Semisimple
@@ -278,8 +282,10 @@ result = tensor_product(ω₁, ω₁)
 typeof(result)  # WeylCharacter{TypeE{8}, 8} — concrete type
 ```
 
-All public APIs return concrete types, enabling aggressive compiler optimizations.
-There are **no type instabilities** in hot paths.
+The numeric code returns concrete types, enabling aggressive compiler optimizations.
+Functions that compute a Dynkin type from run-time data, such as
+[`parse_dynkin_type`](@ref) and [`sub_dynkin_type`](@ref), cannot be inferred. Call them
+once and pass the resulting type to a function that does the work.
 
 ## Numerical precision
 
@@ -293,8 +299,10 @@ All computations use **exact integer arithmetic** — there are no floating-poin
 - Inner products use scaled integer forms to avoid division
 
 This means:
-- **No numerical stability concerns** — safe for arbitrarily large representations
-- **No overflow** — dimensions and weight multiplicities are `BigInt` throughout
+- **No rounding** — there are no numerical stability concerns
+- **No size limit on dimensions and weight multiplicities** — they are `BigInt`
+  throughout; the coordinates of weights and the irreducible multiplicities in a
+  `WeylCharacter` do have to fit in an `Int`
 
 Example: the irreducible representation of E₈ with highest weight ρ has
 dimension ``2^{120}``, far beyond `typemax(Int64) ≈ 9.2 × 10^{18}`:
@@ -314,14 +322,13 @@ true
 ## Thread safety
 
 !!! warning "Cache thread-safety guarantees are limited"
-    The small `Dict` singleton/type-data caches are protected by locks where
-    they are populated, except that lookups do not take the lock — so a reader
-    racing a first-time writer is unsynchronized. The bounded `LRU` character
+    The small `Dict` singleton/type-data caches are read and populated under a
+    lock. The bounded `LRU` character
     caches are internally locked by LRUCache.jl, so concurrent cache-populating
     calls such as [`dominant_character`](@ref) or [`tensor_product`](@ref)
     cannot corrupt them; at worst two threads compute the same uncached entry
-    twice. Cached dictionaries are returned by reference and must not be
-    mutated.
+    twice. Cached results are returned as copies, so mutating one does not
+    affect later calls.
 
     **Safe:** Using Semisimple.jl from a single thread (the default)
 
@@ -359,7 +366,9 @@ Semisimple.jl follows these design principles:
    rank so they are compiled only once for e.g. A₇/B₇/C₇/D₇/E₇
 2. **Compile-time constants where they pay** — `@generated` Cartan data; larger derived
    data (root systems, Weyl dimension data) is computed once at runtime and memoized
-3. **Immutability** — All core types are immutable for thread safety and optimization
+3. **Immutability** — Dynkin types, weights and roots are immutable values; characters
+   and Weyl group elements own mutable storage, which [`add!`](@ref) and
+   [`addmul!`](@ref) modify in place
 4. **Caching** — Trade memory for speed by memoizing expensive computations
 5. **Minimal dependencies** — StaticArrays.jl, LRUCache.jl, PrecompileTools.jl, Preferences.jl, and LinearAlgebra (stdlib)
 6. **Pure Julia** — No C/Fortran, enabling introspection and compilation to other targets
@@ -368,7 +377,7 @@ These principles enable aggressive compiler optimizations while maintaining math
 
 ### Weyl orbit traversal
 
-Weyl orbits are computed by the internal module `Weylloop.jl`, which
+Weyl orbits are computed by the code in `src/Weylloop.jl`, which
 implements LiE-style systematic orbit traversal.  Rather than a hash-set BFS
 that scales with orbit size, it converts weight coordinates to the **ε-basis**
 where classical Weyl subgroups act as permutations (type A) or
@@ -395,7 +404,6 @@ documented here for contributors and advanced users.
 ### Root system internals
 
 ```@docs
-Semisimple._root_system_cache
 Semisimple._make_root_system_runtime
 ```
 
