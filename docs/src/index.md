@@ -59,7 +59,7 @@ A3(2, 0, 0) + A3(0, 1, 0)
 julia> Sym(2, V) + ⋀(2, V) == V * V   # Newton identity
 true
 
-julia> length(weyl_orbit(TypeA(3), ω1))
+julia> length(weyl_orbit(ω1))
 4
 ```
 

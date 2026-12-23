@@ -503,15 +503,8 @@ julia> weyl_order(TypeE(8))
 """
 weyl_order(dt::DynkinType) = prod(_order, dt.factors)
 
-function weyl_orbit(w::WeightLatticeElem)
-  orbit = WeightLatticeElem[]
-  weylloop(w.type, w.vec) do tmp
-    push!(orbit, _wle(w.type, copy(tmp)))
-  end
-  return orbit
-end
 """
-    weyl_orbit(DT::DynkinType, w::WeightLatticeElem) -> Vector{WeightLatticeElem}
+    weyl_orbit(w::WeightLatticeElem) -> Vector{WeightLatticeElem}
 
 Compute the full Weyl orbit of the weight `w`.
 
@@ -519,11 +512,17 @@ Compute the full Weyl orbit of the weight `w`.
 ```jldoctest
 julia> using Semisimple
 
-julia> length(weyl_orbit(TypeA(2), fundamental_weight(TypeA(2), 1)))
+julia> length(weyl_orbit(fundamental_weight(TypeA(2), 1)))
 3
 ```
 """
-weyl_orbit(dt::DynkinType, w::WeightLatticeElem) = (_same(dt, w.type); weyl_orbit(w))
+function weyl_orbit(w::WeightLatticeElem)
+  orbit = WeightLatticeElem[]
+  weylloop(w.type, w.vec) do tmp
+    push!(orbit, _wle(w.type, copy(tmp)))
+  end
+  return orbit
+end
 
 function _dominant_weights_kernel(λ::Vector{Int}, dt::DynkinType, α_w::Vector{Vector{Int}})
   R = length(λ)
@@ -548,13 +547,8 @@ function _dominant_weights_kernel(λ::Vector{Int}, dt::DynkinType, α_w::Vector{
   return weights
 end
 
-function dominant_weights(hw::WeightLatticeElem)
-  is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
-  data = _dominant_character_type_data(hw.type)
-  return [_wle(hw.type, v) for v in _dominant_weights_kernel(hw.vec, hw.type, data.α_w)]
-end
 """
-    dominant_weights(DT::DynkinType, hw::WeightLatticeElem) -> Vector{WeightLatticeElem}
+    dominant_weights(hw::WeightLatticeElem) -> Vector{WeightLatticeElem}
 
 Compute the dominant weights occurring in the irreducible representation
 with highest weight `hw`, sorted by decreasing level below `hw`.
@@ -572,8 +566,11 @@ julia> length(dominant_weights(λ))
 2
 ```
 """
-dominant_weights(dt::DynkinType, hw::WeightLatticeElem) =
-  (_same(dt, hw.type); dominant_weights(hw))
+function dominant_weights(hw::WeightLatticeElem)
+  is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
+  data = _dominant_character_type_data(hw.type)
+  return [_wle(hw.type, v) for v in _dominant_weights_kernel(hw.vec, hw.type, data.α_w)]
+end
 
 # ─── Weyl dimension formula ─────────────────────────────────────────────────
 
@@ -608,21 +605,7 @@ function _weyl_dim_numerator(λ::Vector{Int}, dα_all::Vector{Vector{Int}})
   return numer
 end
 
-function degree(hw::WeightLatticeElem)
-  is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
-  denom, dα_all = _weyl_dimension_data(hw.type)
-  numer = _weyl_dim_numerator(hw.vec, dα_all)
-  result, rem = divrem(numer, denom)
-  iszero(rem) || throw(
-    DomainError(
-      (numerator=numer, denominator=denom),
-      "Weyl dimension formula for type $(hw.type) and highest weight $(hw.vec) gave the non-integer value $numer / $denom",
-    ),
-  )
-  return result
-end
 """
-    degree(DT::DynkinType, hw::WeightLatticeElem) -> BigInt
     degree(hw::WeightLatticeElem) -> BigInt
 
 Dimension of the irreducible representation with highest weight `hw`,
@@ -657,7 +640,20 @@ julia> [degree(fundamental_weight(TypeB(3), i)) for i in 1:3]
   8
 ```
 """
-degree(dt::DynkinType, hw::WeightLatticeElem) = (_same(dt, hw.type); degree(hw))
+function degree(hw::WeightLatticeElem)
+  is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
+  denom, dα_all = _weyl_dimension_data(hw.type)
+  numer = _weyl_dim_numerator(hw.vec, dα_all)
+  result, rem = divrem(numer, denom)
+  iszero(rem) || throw(
+    DomainError(
+      (numerator=numer, denominator=denom),
+      "Weyl dimension formula for type $(hw.type) and highest weight $(hw.vec) gave the non-integer value $numer / $denom",
+    ),
+  )
+  return result
+end
+
 """
     degree(DT::DynkinType, v::AbstractVector{<:Integer}) -> BigInt
 
@@ -678,17 +674,19 @@ julia> degree(TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1])  # adjoint of E8
 ```
 """
 degree(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(WeightLatticeElem(dt, v))
+
 """
     weyl_dimension(λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(DT::DynkinType, λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(DT::DynkinType, v::AbstractVector{<:Integer}) -> BigInt
-    weyl_dimension(dt::DynkinType, v) -> BigInt
+    weyl_dimension(dt::DynkinType, λ::WeightLatticeElem) -> BigInt
+    weyl_dimension(dt::DynkinType, v::AbstractVector{<:Integer}) -> BigInt
 
-Synonym for [`degree`](@ref). Computes the dimension of the irreducible
-representation via the Weyl dimension formula.
+Compute the dimension of the irreducible representation with highest weight
+`λ` via the Weyl dimension formula. This gives the same result as [`degree`](@ref).
+If supplied alongside a weight, `dt` must match its Dynkin type.
 """
 weyl_dimension(λ::WeightLatticeElem) = degree(λ)
-weyl_dimension(dt::DynkinType, v) = degree(dt, v)
+weyl_dimension(dt::DynkinType, λ::WeightLatticeElem) = (_same(dt, λ.type); degree(λ))
+weyl_dimension(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(dt, v)
 
 """
     is_singular(w::WeightLatticeElem, nodes=1:R) -> Bool

@@ -114,7 +114,7 @@ Base.:*(::RootSpaceElem, ::WeylGroupElem)
 The orbit of a weight under the full Weyl group:
 
 ```jldoctest weyl
-julia> orbit = weyl_orbit(TypeA(3), ω1);
+julia> orbit = weyl_orbit(ω1);
 
 julia> length(orbit)   # |W/Stab(ω1)| = 4 for std rep of A3
 4
@@ -125,7 +125,7 @@ For the adjoint representation of ``\mathrm{A}_2``:
 ```jldoctest weyl
 julia> ω = fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2);
 
-julia> length(weyl_orbit(TypeA(2), ω))
+julia> length(weyl_orbit(ω))
 6
 ```
 
@@ -140,7 +140,7 @@ All dominant weights ``\mu \leq \lambda`` (in the dominance order):
 ```jldoctest weyl
 julia> ω2 = fundamental_weight(TypeA(3), 2);
 
-julia> dw = dominant_weights(TypeA(3), ω1 + ω2);
+julia> dw = dominant_weights(ω1 + ω2);
 
 julia> length(dw)
 2
@@ -174,6 +174,9 @@ A₂ examples:
 julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 
 julia> degree(ω1_a2)
+3
+
+julia> weyl_dimension(ω1_a2)
 3
 
 julia> degree(ω1_a2 + fundamental_weight(TypeA(2), 2))   # adjoint

@@ -233,11 +233,10 @@ end
 
   @testset "Weyl group convenience methods" begin
     dt::DynkinType = TypeA(2)
-    W = Base.invokelatest(weyl_group, dt)
+    W = weyl_group(dt)
     x = W([1, 2]; normalize=false)
     e = one(W)
     PT = ProductDynkinType(TypeA(2), TypeB(2))
-    ω1 = fundamental_weight(TypeA(2), 1)
 
     @test sprint(show, W) == "Weyl group of type A2"
     @test sprint(show, e) == "id"
@@ -247,19 +246,15 @@ end
     @test x^0 == e
     @test x^2 == x * x
     @test x^(-1) == inv(x)
-    @test Base.invokelatest(weyl_order, TypeC(3)) == 48
-    @test Base.invokelatest(weyl_order, TypeD(4)) == 192
-    @test Base.invokelatest(weyl_order, TypeE(6)) == BigInt(51840)
-    @test Base.invokelatest(weyl_order, TypeF4) == BigInt(1152)
+    @test weyl_order(TypeC(3)) == 48
+    @test weyl_order(TypeD(4)) == 192
+    @test weyl_order(TypeE(6)) == BigInt(51840)
+    @test weyl_order(TypeF4) == BigInt(1152)
     @test weyl_order(PT) == 48
     @test Semisimple._weyl_dimension_data(TypeA(2))[1] == BigInt(2)
     @test length(Semisimple._weyl_dimension_data(TypeA(2))[2]) == 3
     @test degree(fundamental_weight(TypeA(17), 1)) == 18
     @test degree(TypeA(2), [1, 0]) == 3
-    @test degree(TypeA(2), [1, 0]) == 3
-    @test weyl_dimension(TypeA(2), ω1) == 3
-    @test weyl_dimension(TypeA(2), [1, 0]) == 3
-    @test weyl_dimension(TypeA(2), [1, 0]) == 3
   end
 
   @testset "Weylloop constants" begin
@@ -964,8 +959,11 @@ end
   @test degree(WeightLatticeElem(TypeE(8), [0, 0, 3, 0, 0, 0, 0, 5])) ==
     big"18190674254761844256000000"
 
-  # Synonyms
-  @test weyl_dimension(fundamental_weight(TypeA(2), 1)) == 3
+  ω1 = fundamental_weight(TypeA(2), 1)
+  @test weyl_dimension(ω1) == degree(ω1) == 3
+  @test weyl_dimension(TypeA(2), ω1) == 3
+  @test weyl_dimension(TypeA(2), [1, 0]) == 3
+  @test_throws ArgumentError weyl_dimension(TypeB(2), ω1)
 end
 
 # ═══════════════════════════════════════════════════════════════════════

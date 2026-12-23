@@ -94,9 +94,9 @@ tensor_product(ω1, ω1)
 Sym(3, ω1)    # Sym³(standard rep)
 ⋀(2, ω1)      # ⋀²(standard rep) = V(ω2)
 
-# Weyl orbit and dimension
-length(weyl_orbit(TypeA(3), ω1))   # 4
-weyl_order(TypeA(3))               # 24
+# Weyl orbit and group order
+length(weyl_orbit(ω1))   # 4
+weyl_order(TypeA(3))     # 24
 
 # Virtual (Weyl) characters and the representation ring
 V = WeylCharacter(ω1)
