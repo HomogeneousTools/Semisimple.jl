@@ -150,6 +150,7 @@ regression tracking.
 - [Preferences.jl](https://github.com/JuliaPackaging/Preferences.jl) — persistent per-environment configuration
 - [LinearAlgebra](https://docs.julialang.org/en/v1/stdlib/LinearAlgebra/) (stdlib)
 - [BenchmarkTools.jl](https://github.com/JuliaCI/BenchmarkTools.jl) — benchmarking (test/benchmark only)
+- [Aqua.jl](https://github.com/JuliaTesting/Aqua.jl) — package quality checks (test only)
 - [Documenter.jl](https://github.com/JuliaDocs/Documenter.jl) — documentation and doctests (docs only)
 
 Julia ≥ 1.10 required.

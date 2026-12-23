@@ -854,8 +854,8 @@ end
     weight_multiplicity(λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}) -> BigInt
 
 Return the multiplicity of weight `μ` in the irreducible representation
-``\\mathrm{V}(λ)``.  This is a convenience wrapper around
-[`freudenthal_formula`](@ref). The return type is `BigInt` because
+``\\mathrm{V}(λ)``, by looking up the dominant weight in the Weyl orbit of `μ` in
+[`dominant_character`](@ref). The return type is `BigInt` because
 multiplicities in large representations (e.g. ``\\mathrm{V}(ρ)`` of E₈) can
 exceed `typemax(Int64)`.
 

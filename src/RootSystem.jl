@@ -178,6 +178,9 @@ function Base.:(==)(a::RootSystem{DT,R}, b::RootSystem{DT,R}) where {DT,R}
 end
 Base.hash(::RootSystem{DT}, h::UInt) where {DT} = hash(DT, h)
 
+const _root_system_cache = Dict{Type,Any}()
+const _root_system_lock = ReentrantLock()
+
 """
     RootSystem(::Type{DT}) -> RootSystem{DT,R}
 
@@ -193,9 +196,6 @@ julia> RootSystem(TypeA{2}) === RootSystem(TypeA{2})
 true
 ```
 """
-const _root_system_cache = Dict{Type,Any}()
-const _root_system_lock = ReentrantLock()
-
 function RootSystem(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
@@ -839,8 +839,12 @@ coxeter_number(dt::DynkinType) = coxeter_number(typeof(dt))
     dual_coxeter_number(::Type{DT}) -> Int
     dual_coxeter_number(dt::DT) -> Int
 
-Return the **dual Coxeter number** ``h^\\vee`` of the Dynkin type, which is the Coxeter
-number of the Langlands dual root system.
+Return the **dual Coxeter number** ``h^\\vee = 1 + \\sum_i n_i^\\vee`` of the Dynkin type,
+where the ``n_i^\\vee`` are the [`dual_coxeter_coefficients`](@ref).
+
+This is not the Coxeter number of the Langlands dual root system, which equals ``h``:
+for ``\\mathrm{B}_3`` we have ``h^\\vee = 5``, but ``\\mathrm{B}_3`` and
+``\\mathrm{C}_3`` both have ``h = 6``.
 
 # Examples
 ```jldoctest
