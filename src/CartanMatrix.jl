@@ -8,106 +8,11 @@ export cartan_matrix, cartan_symmetrizer, cartan_bilinear_form, cartan_matrix_in
 export omega_bilinear_form_scaled, cartan_determinant
 export sub_dynkin_type, sub_dynkin_ordering, sub_dynkin_type_with_ordering
 
-# ─── Type A ──────────────────────────────────────────────────────────────────
-# A_n: tridiagonal, 2 on diagonal, -1 on super/sub-diagonal
-
-# Runtime fallback for any DynkinType with rank ≥ 17 — avoids @generated stall
-function _cartan_matrix_runtime(::Type{DT}) where {DT<:DynkinType}
-  check_dynkin_type(DT)
-  R = rank(DT)
-  C = _cartan_matrix_data(DT)
-  return SMatrix{R,R,Int,R*R}(Tuple(C[i, j] for j in 1:R for i in 1:R))
-end
-
-@generated function cartan_matrix(::Type{TypeA{N}}) where {N}
-  N >= 1 || return :(throw(ArgumentError($(_invalid_dynkin_type_message(TypeA{N})))))
-  N >= 17 && return :(_cartan_matrix_runtime($(TypeA{N})))
-  entries = Int[]
-  for j in 1:N, i in 1:N
-    if i == j
-      push!(entries, 2)
-    elseif abs(i - j) == 1
-      push!(entries, -1)
-    else
-      push!(entries, 0)
-    end
-  end
-  return :(SMatrix{$N,$N,Int,$(N * N)}($(Tuple(entries))))
-end
-
-# ─── Type B ──────────────────────────────────────────────────────────────────
-# B_n: like A but C[n, n-1] = -2
-
-@generated function cartan_matrix(::Type{TypeB{N}}) where {N}
-  N >= 2 || return :(throw(ArgumentError($(_invalid_dynkin_type_message(TypeB{N})))))
-  N >= 17 && return :(_cartan_matrix_runtime($(TypeB{N})))
-  entries = Int[]
-  for j in 1:N, i in 1:N
-    if i == j
-      push!(entries, 2)
-    elseif i == N && j == N - 1
-      push!(entries, -2)
-    elseif abs(i - j) == 1
-      push!(entries, -1)
-    else
-      push!(entries, 0)
-    end
-  end
-  return :(SMatrix{$N,$N,Int,$(N * N)}($(Tuple(entries))))
-end
-
-# ─── Type C ──────────────────────────────────────────────────────────────────
-# C_n: like A but C[n-1, n] = -2
-
-@generated function cartan_matrix(::Type{TypeC{N}}) where {N}
-  N >= 2 || return :(throw(ArgumentError($(_invalid_dynkin_type_message(TypeC{N})))))
-  N >= 17 && return :(_cartan_matrix_runtime($(TypeC{N})))
-  entries = Int[]
-  for j in 1:N, i in 1:N
-    if i == j
-      push!(entries, 2)
-    elseif i == N - 1 && j == N
-      push!(entries, -2)
-    elseif abs(i - j) == 1
-      push!(entries, -1)
-    else
-      push!(entries, 0)
-    end
-  end
-  return :(SMatrix{$N,$N,Int,$(N * N)}($(Tuple(entries))))
-end
-
-# ─── Type D ──────────────────────────────────────────────────────────────────
-# D_n: like A_{n-2} extended with branching at node n-2
-#   Dynkin: 1 - 2 - ... - (n-2) < (n-1)
-#                                  \ n
-#   C[n-2,n-1] = C[n-1,n-2] = -1
-#   C[n-2,n] = C[n,n-2] = -1
-#   C[n-1,n] = C[n,n-1] = 0
-
-@generated function cartan_matrix(::Type{TypeD{N}}) where {N}
-  N >= 3 || return :(throw(ArgumentError($(_invalid_dynkin_type_message(TypeD{N})))))
-  N >= 17 && return :(_cartan_matrix_runtime($(TypeD{N})))
-  entries = Int[]
-  for j in 1:N, i in 1:N
-    if i == j
-      push!(entries, 2)
-    elseif i <= N - 2 && j <= N - 2 && abs(i - j) == 1
-      push!(entries, -1)
-    elseif (i == N - 2 && j == N - 1) || (i == N - 1 && j == N - 2)
-      push!(entries, -1)
-    elseif (i == N - 2 && j == N) || (i == N && j == N - 2)
-      push!(entries, -1)
-    else
-      push!(entries, 0)
-    end
-  end
-  return :(SMatrix{$N,$N,Int,$(N * N)}($(Tuple(entries))))
-end
-
-# ─── Type E ──────────────────────────────────────────────────────────────────
-# E: nodes 1-3-4-5-..., with node 2 branching off node 4
-#   (Bourbaki labeling used by Oscar)
+# ─── Value-level builders ────────────────────────────────────────────────────
+#
+# These take the rank as an ordinary `Int`, so each builder is compiled exactly
+# once instead of once per `TypeX{N}` instantiation.  The `_cartan_matrix_data`
+# methods below are one-line forwarders that only carry the family dispatch.
 
 function _E8_cartan()
   # E8 Cartan matrix (Bourbaki labeling):
@@ -127,49 +32,7 @@ function _E8_cartan()
   return C
 end
 
-@generated function cartan_matrix(::Type{TypeE{N}}) where {N}
-  N in (6, 7, 8) ||
-    return :(throw(ArgumentError($(_invalid_dynkin_type_message(TypeE{N})))))
-  C8 = _E8_cartan()
-  C = C8[1:N, 1:N]
-  entries = Tuple(C[i, j] for j in 1:N for i in 1:N)
-  return :(SMatrix{$N,$N,Int,$(N * N)}($entries))
-end
-
-# ─── Type F4 ─────────────────────────────────────────────────────────────────
-# F4: 1 - 2 >=> 3 - 4
-
-function cartan_matrix(::Type{TypeF4})
-  #  F₄ Cartan matrix (Bourbaki): 1 - 2 =>= 3 - 4
-  #  C = [2 -1 0 0; -1 2 -1 0; 0 -2 2 -1; 0 0 -1 2]
-  #  Stored column-major:
-  SMatrix{4,4,Int,16}((
-    2, -1, 0, 0,   # column 1
-    -1, 2, -2, 0,   # column 2
-    0, -1, 2, -1,   # column 3
-    0, 0, -1, 2,    # column 4
-  ))
-end
-
-# ─── Type G2 ─────────────────────────────────────────────────────────────────
-# G2: 1 <<< 2   (C[1,2] = -3, C[2,1] = -1)
-
-function cartan_matrix(::Type{TypeG2})
-  #  G₂ Cartan matrix: C = [2 -3; -1 2]
-  #  Column-major: col1=[2,-1], col2=[-3,2]
-  SMatrix{2,2,Int,4}((
-    2, -1,   # column 1
-    -3, 2,    # column 2
-  ))
-end
-
-# ─── Product types ───────────────────────────────────────────────────────────
-
-# Value-level Cartan matrix builders.
-#
-# These take the rank as an ordinary `Int`, so each builder is compiled exactly
-# once instead of once per `TypeX{N}` instantiation.  The `_cartan_matrix_data`
-# methods below are one-line forwarders that only carry the family dispatch.
+# A_n: 2 on the diagonal, -1 next to it
 function _cartan_matrix_data_a(n::Int)
   C = zeros(Int, n, n)
   for i in 1:n
@@ -182,18 +45,21 @@ function _cartan_matrix_data_a(n::Int)
   return C
 end
 
+# B_n: like A_n but C[n, n-1] = -2
 function _cartan_matrix_data_b(n::Int)
   C = _cartan_matrix_data_a(n)
   C[n, n - 1] = -2
   return C
 end
 
+# C_n: like A_n but C[n-1, n] = -2
 function _cartan_matrix_data_c(n::Int)
   C = _cartan_matrix_data_a(n)
   C[n - 1, n] = -2
   return C
 end
 
+# D_n: the path 1 - 2 - ... - (n-2), with n-1 and n both attached to n-2
 function _cartan_matrix_data_d(n::Int)
   C = zeros(Int, n, n)
   for i in 1:n
@@ -248,10 +114,19 @@ function _cartan_matrix_data(::Type{ProductDynkinType{Ts}}) where {Ts}
   return C
 end
 
-"""
-    cartan_matrix(::Type{ProductDynkinType{Ts}})
+# ─── Cartan matrix ───────────────────────────────────────────────────────────
 
-Block-diagonal Cartan matrix for a product of simple types.
+# Runtime fallback for rank ≥ 17, where a @generated literal would stall the compiler
+function _cartan_matrix_runtime(::Type{DT}) where {DT<:DynkinType}
+  R = rank(DT)
+  return SMatrix{R,R,Int,R*R}(Tuple(_cartan_matrix_data(DT)))
+end
+
+"""
+    cartan_matrix(::Type{DT}) -> SMatrix{R,R,Int}
+
+Return the Cartan matrix ``(\\langle α_i^\\vee, α_j \\rangle)_{i,j}`` of `DT`, with the
+simple roots in Bourbaki order. It is block-diagonal for a product of simple types.
 
 # Examples
 ```jldoctest
@@ -264,21 +139,12 @@ julia> cartan_matrix(TypeG2) == [2 -3; -1 2]
 true
 ```
 """
-@generated function cartan_matrix(::Type{ProductDynkinType{Ts}}) where {Ts}
-  types = Ts.parameters
-  R = sum(rank(T) for T in types)
-  R >= 17 && return :(_cartan_matrix_runtime($(ProductDynkinType{Ts})))
-  C = zeros(Int, R, R)
-  offset = 0
-  for T in types
-    r = rank(T)
-    # Build the Cartan matrix for this component at compile time
-    C_block = _cartan_matrix_data(T)
-    C[(offset + 1):(offset + r), (offset + 1):(offset + r)] .= C_block
-    offset += r
-  end
-  entries = Tuple(C[i, j] for j in 1:R for i in 1:R)
-  return :(SMatrix{$R,$R,Int,$(R * R)}($entries))
+@generated function cartan_matrix(::Type{DT}) where {DT<:DynkinType}
+  is_valid_dynkin_type(DT) ||
+    return :(throw(ArgumentError($(_invalid_dynkin_type_message(DT)))))
+  R = rank(DT)
+  R >= 17 && return :(_cartan_matrix_runtime($DT))
+  return :(SMatrix{$R,$R,Int,$(R * R)}($(Tuple(_cartan_matrix_data(DT)))))
 end
 
 # Instance dispatch
@@ -344,35 +210,10 @@ julia> cartan_symmetrizer(TypeG2) == [1, 3]
 true
 ```
 """
-@generated function cartan_symmetrizer(::Type{DT}) where {DT<:SimpleDynkinType}
-  N = rank(DT)
-  if N >= 17
-    return quote
-      d = _cartan_symmetrizer_data($DT)
-      SVector{$N,Int}(Tuple(d))
-    end
-  end
-  d = _cartan_symmetrizer_data(DT)
-  entries = Tuple(d)
-  return :(SVector{$N,Int}($entries))
-end
-
-@generated function cartan_symmetrizer(::Type{ProductDynkinType{Ts}}) where {Ts}
-  types = Ts.parameters
-  R = sum(rank(T) for T in types)
-  if R >= 17
-    return quote
-      d = _cartan_symmetrizer_data($(ProductDynkinType{Ts}))
-      SVector{$R,Int}(Tuple(d))
-    end
-  end
-  d = Int[]
-  for T in types
-    d_T = _cartan_symmetrizer_data(T)
-    append!(d, d_T)
-  end
-  entries = Tuple(d)
-  return :(SVector{$R,Int}($entries))
+@generated function cartan_symmetrizer(::Type{DT}) where {DT<:DynkinType}
+  R = rank(DT)
+  R >= 17 && return :(SVector{$R,Int}(Tuple(_cartan_symmetrizer_data($DT))))
+  return :(SVector{$R,Int}($(Tuple(_cartan_symmetrizer_data(DT)))))
 end
 
 cartan_symmetrizer(dt::DynkinType) = cartan_symmetrizer(typeof(dt))
@@ -382,7 +223,7 @@ cartan_symmetrizer(dt::DynkinType) = cartan_symmetrizer(typeof(dt))
 function _cartan_bilinear_form_runtime(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
-  C = _cartan_matrix_data_full(DT)
+  C = _cartan_matrix_data(DT)
   d = collect(_cartan_symmetrizer_data(DT))
   result = [d[i] * C[i, j] for i in 1:R, j in 1:R]
   return SMatrix{R,R,Int,R*R}(Tuple(result[i, j] for j in 1:R for i in 1:R))
@@ -391,7 +232,7 @@ end
 function _cartan_matrix_inverse_runtime(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
-  C = Rational{Int}.(_cartan_matrix_data_full(DT))
+  C = Rational{Int}.(_cartan_matrix_data(DT))
   Cinv = inv(C)
   return SMatrix{R,R,Rational{Int},R*R}(Tuple(Cinv[i, j] for j in 1:R for i in 1:R))
 end
@@ -399,7 +240,7 @@ end
 function _omega_bilinear_form_scaled_runtime(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
-  C = Rational{Int}.(_cartan_matrix_data_full(DT))
+  C = Rational{Int}.(_cartan_matrix_data(DT))
   Cinv = inv(C)
   d_data = collect(_cartan_symmetrizer_data(DT))
   B = zeros(Rational{Int}, R, R)
@@ -440,46 +281,9 @@ julia> cartan_bilinear_form(TypeB{2})
   return :(SMatrix{$R,$R,Int,$(R * R)}($entries))
 end
 
-@generated function cartan_bilinear_form(::Type{ProductDynkinType{Ts}}) where {Ts}
-  types = Ts.parameters
-  R = sum(rank(T) for T in types)
-  R >= 17 && return :(_cartan_bilinear_form_runtime($(ProductDynkinType{Ts})))
-  C = zeros(Int, R, R)
-  d_all = Int[]
-  offset = 0
-  for T in types
-    r = rank(T)
-    C_block = _cartan_matrix_data(T)
-    C[(offset + 1):(offset + r), (offset + 1):(offset + r)] .= C_block
-    append!(d_all, _cartan_symmetrizer_data(T))
-    offset += r
-  end
-  entries = Tuple(d_all[i] * C[i, j] for j in 1:R for i in 1:R)
-  return :(SMatrix{$R,$R,Int,$(R * R)}($entries))
-end
-
 cartan_bilinear_form(dt::DynkinType) = cartan_bilinear_form(typeof(dt))
 
 # ─── Inverse Cartan matrix (rational) ───────────────────────────────────────
-
-# Full Cartan matrix data helper (works for both simple and product)
-function _cartan_matrix_data_full(::Type{DT}) where {DT<:SimpleDynkinType}
-  return _cartan_matrix_data(DT)
-end
-
-function _cartan_matrix_data_full(::Type{ProductDynkinType{Ts}}) where {Ts}
-  types = Ts.parameters
-  R = sum(rank(T) for T in types)
-  C = zeros(Int, R, R)
-  offset = 0
-  for T in types
-    r = rank(T)
-    C_block = _cartan_matrix_data(T)
-    C[(offset + 1):(offset + r), (offset + 1):(offset + r)] .= C_block
-    offset += r
-  end
-  return C
-end
 
 """
     cartan_matrix_inverse(::Type{DT}) -> SMatrix{R,R,Rational{Int}}
@@ -499,7 +303,7 @@ julia> cartan_matrix_inverse(TypeA{2})
 @generated function cartan_matrix_inverse(::Type{DT}) where {DT<:DynkinType}
   R = rank(DT)
   R >= 17 && return :(_cartan_matrix_inverse_runtime($DT))
-  C = _cartan_matrix_data_full(DT)
+  C = _cartan_matrix_data(DT)
   # Compute inverse over Rational
   Crat = Rational{Int}.(C)
   Cinv = inv(Crat)
@@ -531,7 +335,7 @@ julia> first(omega_bilinear_form_scaled(TypeA{2}))
 @generated function omega_bilinear_form_scaled(::Type{DT}) where {DT<:DynkinType}
   R = rank(DT)
   R >= 17 && return :(_omega_bilinear_form_scaled_runtime($DT))
-  C = Rational{Int}.(_cartan_matrix_data_full(DT))
+  C = Rational{Int}.(_cartan_matrix_data(DT))
   Cinv = inv(C)
   d_data = _cartan_symmetrizer_data(DT)
   B = zeros(Rational{Int}, R, R)

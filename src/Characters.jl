@@ -1638,34 +1638,48 @@ function symmetric_power(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
   cached = _get_sym_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _symmetric_power_newton_girard(λ, k)
+  lower = WeylCharacter{DT,R}[symmetric_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, 1)
 
   _set_sym_power_cache!(cache_key, result)
   return result
 end
 
-# Generic Newton–Girard: uses Brauer–Klimyk for each Adams ⊗ power term
-function _symmetric_power_newton_girard(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
+# The k-th symmetric (ε = 1) or exterior (ε = -1) power of V by Newton–Girard:
+#   k·Sₖ = Σᵣ εʳ⁻¹ ψʳ(V) ⊗ Sₖ₋ᵣ,   r = 1, …, k
+# `dom_mults` holds the multiplicities of the dominant weights of V, and `lower[r]` is
+# Sₖ₋ᵣ.  Taking these as values means one compiled method per Dynkin type for both kinds
+# of powers, of irreducible and of virtual characters.
+function _newton_girard(
+  dom_mults::Dict{SVector{R,Int},BigInt}, lower::Vector{WeylCharacter{DT,R}}, ε::Int
+) where {DT,R}
+  k = length(lower)
   result = WeylCharacter(DT)
-  # Cache dominant character: all Adams operators for V(λ) use the same weights
-  dom_mults = _dominant_character(λ)
-
   adams = Dict{SVector{R,Int},BigInt}()
   sizehint!(adams, length(dom_mults))
   for r in 1:k
+    # ψʳ multiplies every weight by r, so dominant weights stay dominant.
     empty!(adams)
     for (μ, m) in dom_mults
       adams[r * μ] = m
     end
-    prev = symmetric_power(λ, k - r)
-
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, m)
+    c = isodd(r) ? 1 : ε
+    for (μ, m) in lower[r].terms
+      addmul!(result, _brauer_klimyk_dominant(adams, μ), c * m)
     end
   end
-
   _newton_girard_divide!(result, k)
+  return result
+end
+
+# Multiplicities of the dominant weights of a virtual character.
+function _dominant_multiplicities(V::WeylCharacter{DT,R}) where {DT,R}
+  result = Dict{SVector{R,Int},BigInt}()
+  for (λ, m_λ) in V.terms
+    for (μ, m_μ) in _dominant_character(λ)
+      result[μ] = get(result, μ, BigInt(0)) + m_λ * m_μ
+    end
+  end
   return result
 end
 
@@ -1728,46 +1742,9 @@ function symmetric_power(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
   cached = _get_sym_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _symmetric_power_newton_girard_char(V, k)
+  lower = WeylCharacter{DT,R}[symmetric_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, 1)
   _set_sym_power_cache!((DT, copy(V), k), result)
-  return result
-end
-
-# Newton–Girard for a general virtual character V (not just a single irreducible).
-# The dominant part of ψ^r(V) = Σᵢ mᵢ ψ^r(V(λᵢ)) is accumulated inline.
-#
-# Optimisation: pre-aggregate the base dominant character
-#   base_dom[μ] = Σᵢ mᵢ · m_{V(λᵢ)}(μ)
-# so that building adams for each r costs O(|base_dom|) rather than
-# O(|V.terms| × avg_dom_char_size).
-function _symmetric_power_newton_girard_char(
-  V::WeylCharacter{DT,R}, k::Integer
-) where {DT,R}
-  result = WeylCharacter(DT)
-
-  # Build base dominant character once (aggregated over all irreducible components).
-  base_dom = Dict{SVector{R,Int},BigInt}()
-  for (λ, m_λ) in V.terms
-    for (μ_vec, m_μ) in _dominant_character(λ)
-      base_dom[μ_vec] = get(base_dom, μ_vec, BigInt(0)) + m_λ * m_μ
-    end
-  end
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(base_dom))
-  for r in 1:k
-    # Scale dominant weights by r: ψ^r scales each weight μ → r·μ.
-    empty!(adams)
-    for (μ_vec, w) in base_dom
-      adams[r * μ_vec] = w
-    end
-    prev = symmetric_power(V, k - r)
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, m)
-    end
-  end
-  _newton_girard_divide!(result, k)
   return result
 end
 
@@ -1807,35 +1784,10 @@ function exterior_power(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
   cached = _get_ext_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _exterior_power_newton_girard(λ, k)
+  lower = WeylCharacter{DT,R}[exterior_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, -1)
 
   _set_ext_power_cache!(cache_key, result)
-  return result
-end
-
-# Generic Newton–Girard: uses Brauer–Klimyk for each Adams ⊗ power term
-function _exterior_power_newton_girard(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
-  result = WeylCharacter(DT)
-  # Cache dominant character: all Adams operators for V(λ) use the same weights
-  dom_mults = _dominant_character(λ)
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(dom_mults))
-  for r in 1:k
-    empty!(adams)
-    for (μ, m) in dom_mults
-      adams[r * μ] = m
-    end
-    prev = exterior_power(λ, k - r)
-
-    sign = iseven(r) ? -1 : 1
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, sign * m)
-    end
-  end
-
-  _newton_girard_divide!(result, k)
   return result
 end
 
@@ -1884,39 +1836,9 @@ function exterior_power(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
   cached = _get_ext_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _exterior_power_newton_girard_char(V, k)
+  lower = WeylCharacter{DT,R}[exterior_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, -1)
   _set_ext_power_cache!((DT, copy(V), k), result)
-  return result
-end
-
-# Newton–Girard for a general virtual character V (not just a single irreducible).
-# Mirror of _symmetric_power_newton_girard_char with alternating signs.
-# Same pre-aggregation optimisation: base_dom is computed once before the r-loop.
-function _exterior_power_newton_girard_char(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
-  result = WeylCharacter(DT)
-
-  base_dom = Dict{SVector{R,Int},BigInt}()
-  for (λ, m_λ) in V.terms
-    for (μ_vec, m_μ) in _dominant_character(λ)
-      base_dom[μ_vec] = get(base_dom, μ_vec, BigInt(0)) + m_λ * m_μ
-    end
-  end
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(base_dom))
-  for r in 1:k
-    empty!(adams)
-    for (μ_vec, w) in base_dom
-      adams[r * μ_vec] = w
-    end
-    prev = exterior_power(V, k - r)
-    sign = iseven(r) ? -1 : 1
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, sign * m)
-    end
-  end
-  _newton_girard_divide!(result, k)
   return result
 end
 
