@@ -19,6 +19,8 @@ concurrency:
 jobs:
   deploy-docs:
     name: Documentation
+    # Not ubuntu-latest: on Ubuntu 26.04 the PDF build fails, because latexminted 0.6.0
+    # does not work with Python 3.14. Go back to ubuntu-latest once it does.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
