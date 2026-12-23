@@ -20,7 +20,6 @@ memory budget is configurable at runtime via [`configure_caches!`](@ref).
 | Root system | `Semisimple._root_system_cache` | `Dict` | Singleton `RootSystem` instances per Dynkin type |
 | Positive roots set | `Semisimple._positive_roots_set_cache` | `Dict` | Fast `is_positive_root` lookup sets |
 | Longest Weyl element | `Semisimple._longest_element_cache` | `Dict` | Cached longest element `w₀` per Dynkin type |
-| Coset representatives | `Semisimple._coset_reps_cache` | `Dict` | Weyl orbit coset reps for exceptional types |
 | Dominant character (type) | `Semisimple._dominant_character_type_cache` | `Dict` | Type-level Freudenthal intermediates |
 | Weyl dimension data | `Semisimple._weyl_dimension_data_cache` | `Dict` | Dimension formula denominator and scaled roots |
 | Dominant character | `Semisimple._dominant_character_cache` | `LRU` | Dominant weight multiplicities from Freudenthal's formula |
@@ -28,7 +27,7 @@ memory budget is configurable at runtime via [`configure_caches!`](@ref).
 | Symmetric power | `Semisimple._symmetric_power_cache` | `LRU` | Symmetric power decompositions |
 | Exterior power | `Semisimple._exterior_power_cache` | `LRU` | Exterior power decompositions |
 
-The six `Dict` caches are unbounded and persist for the lifetime of the Julia
+The five `Dict` caches are unbounded and persist for the lifetime of the Julia
 session.  The four `LRU` caches have a configurable memory budget (default:
 25 % of system RAM, minimum 256 MiB) and automatically evict least-recently-used
 entries when the budget is exceeded.
@@ -377,16 +376,12 @@ These principles enable aggressive compiler optimizations while maintaining math
 
 ### Weyl orbit traversal
 
-Weyl orbits are computed by the code in `src/Weylloop.jl`, which
-implements LiE-style systematic orbit traversal.  Rather than a hash-set BFS
-that scales with orbit size, it converts weight coordinates to the **ε-basis**
-where classical Weyl subgroups act as permutations (type A) or
-permutations + sign flips (types B/C/D).  Orbits are enumerated via
-lexicographic permutation generation and Gray-code sign flips, eliminating
-the ``O(|\text{orbit}|)`` hash-set overhead that would otherwise dominate for
-large orbits (e.g., E₈ orbits with millions of elements).  For exceptional
-types, precomputed coset representatives reduce the problem to the classical
-case.
+The internal function [`Semisimple.weylloop`](@ref) traverses a Weyl orbit depth
+first, starting from its dominant weight.  A non-dominant weight ``w`` is only
+reached from ``s_j(w)``, where ``j`` is its first negative coordinate.  This makes
+the orbit a tree, so no hash set is needed to recognise weights that were already
+visited, and the memory use does not grow with the orbit (e.g., E₈ orbits with
+millions of elements).
 
 ## API reference
 
