@@ -86,14 +86,15 @@ end
 function WeightLatticeElem(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType}
   R = rank(DT)
   n = length(v)
-  if n > R
-    @warn "weight vector has length $n but $(DT) has rank $R; truncating to first $R entries"
-    return WeightLatticeElem(DT, SVector{R,Int}(v[1:R]...))
-  elseif n < R
-    return WeightLatticeElem(DT, SVector{R,Int}(v..., ntuple(_ -> 0, R - n)...))
-  else
-    return WeightLatticeElem(DT, SVector{R,Int}(v...))
-  end
+  n > R && _warn_truncated_weight(string(DT), n, R)
+  return WeightLatticeElem{DT,R}(
+    SVector{R,Int}(ntuple(i -> i <= n ? Int(v[begin + i - 1]) : 0, Val(R)))
+  )
+end
+
+# Out of line so that the logging machinery is compiled once, not per Dynkin type.
+@noinline function _warn_truncated_weight(type_name::String, n::Int, R::Int)
+  @warn "weight vector has length $n but $type_name has rank $R; truncating to first $R entries"
 end
 
 coefficients(w::WeightLatticeElem) = w.vec
@@ -617,9 +618,13 @@ julia> dot(fundamental_weight(TypeA{2}, 1), fundamental_weight(TypeA{2}, 1))
 ```
 """
 function dot(w1::WeightLatticeElem{DT,R}, w2::WeightLatticeElem{DT,R}) where {DT,R}
-  Cinv = cartan_matrix_inverse(DT)
-  w1_root = Cinv * SVector{R,Rational{Int}}(w1.vec)
-  w2_root = Cinv * SVector{R,Rational{Int}}(w2.vec)
-  B = cartan_bilinear_form(DT)
-  return w1_root' * SVector{R,Rational{Int}}(B * SVector{R,Rational{Int}}(w2_root))
+  S, B = omega_bilinear_form_scaled(DT)
+  s = 0
+  for j in 1:R, i in 1:R
+    # Checked, as the rational arithmetic without the scaling would be
+    s = Base.checked_add(
+      s, Base.checked_mul(Base.checked_mul(w1.vec[i], B[i, j]), w2.vec[j])
+    )
+  end
+  return s // S
 end

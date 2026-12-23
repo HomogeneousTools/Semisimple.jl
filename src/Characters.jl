@@ -1465,9 +1465,22 @@ julia> [dual(fundamental_weight(TypeA{3}, i)) for i in 1:3]
 ```
 """
 function dual(λ::WeightLatticeElem{DT,R}) where {DT,R}
-  W = weyl_group(DT)
-  w₀ = longest_element(W)
-  return -(λ * w₀)
+  return WeightLatticeElem{DT,R}(λ.vec[_dual_permutation(DT)])
+end
+
+# `-w₀` permutes the fundamental weights by a diagram automorphism, trivial
+# except in types A, D (odd rank) and E₆.
+_dual_node(::Type{<:SimpleDynkinType}, i::Int) = i
+_dual_node(::Type{TypeA{N}}, i::Int) where {N} = N + 1 - i
+_dual_node(::Type{TypeD{N}}, i::Int) where {N} = isodd(N) && i >= N - 1 ? 2N - 1 - i : i
+_dual_node(::Type{TypeE{6}}, i::Int) = (6, 2, 5, 4, 3, 1)[i]
+
+@generated function _dual_permutation(::Type{DT}) where {DT<:DynkinType}
+  perm = Int[]
+  for T in (DT <: ProductDynkinType ? fieldtypes(DT.parameters[1]) : (DT,))
+    append!(perm, length(perm) .+ [_dual_node(T, i) for i in 1:rank(T)])
+  end
+  return SVector{length(perm),Int}(perm)
 end
 
 """

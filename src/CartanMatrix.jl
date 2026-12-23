@@ -237,23 +237,22 @@ function _cartan_matrix_inverse_runtime(::Type{DT}) where {DT<:DynkinType}
   return SMatrix{R,R,Rational{Int},R*R}(Tuple(Cinv[i, j] for j in 1:R for i in 1:R))
 end
 
+# With D the symmetrizer, C⁻ᵀ(DC)C⁻¹ = C⁻ᵀD.
+function _omega_bilinear_form_scaled_data(C::Matrix{Int}, d::Vector{Int})
+  B = permutedims(inv(Rational{Int}.(C)))
+  for j in eachindex(d)
+    B[:, j] *= d[j]
+  end
+  S = lcm(denominator.(B))
+  return S, Int.(B * S)
+end
+
 function _omega_bilinear_form_scaled_runtime(::Type{DT}) where {DT<:DynkinType}
-  check_dynkin_type(DT)
   R = rank(DT)
-  C = Rational{Int}.(_cartan_matrix_data(DT))
-  Cinv = inv(C)
-  d_data = collect(_cartan_symmetrizer_data(DT))
-  B = zeros(Rational{Int}, R, R)
-  for j in 1:R, i in 1:R
-    B[i, j] = d_data[i] * C[i, j]
-  end
-  B_omega = transpose(Cinv) * B * Cinv
-  S = 1
-  for j in 1:R, i in 1:R
-    S = lcm(S, denominator(B_omega[i, j]))
-  end
-  B_omega_S = Int.(B_omega * S)
-  return (S, SMatrix{R,R,Int,R*R}(Tuple(B_omega_S[i, j] for j in 1:R for i in 1:R)))
+  S, B = _omega_bilinear_form_scaled_data(
+    _cartan_matrix_data(DT), collect(_cartan_symmetrizer_data(DT))
+  )
+  return (S, SMatrix{R,R,Int,R*R}(B))
 end
 
 """
@@ -335,22 +334,10 @@ julia> first(omega_bilinear_form_scaled(TypeA{2}))
 @generated function omega_bilinear_form_scaled(::Type{DT}) where {DT<:DynkinType}
   R = rank(DT)
   R >= 17 && return :(_omega_bilinear_form_scaled_runtime($DT))
-  C = Rational{Int}.(_cartan_matrix_data(DT))
-  Cinv = inv(C)
-  d_data = _cartan_symmetrizer_data(DT)
-  B = zeros(Rational{Int}, R, R)
-  for j in 1:R, i in 1:R
-    B[i, j] = d_data[i] * C[i, j]
-  end
-  B_omega = transpose(Cinv) * B * Cinv
-
-  S = 1
-  for j in 1:R, i in 1:R
-    S = lcm(S, denominator(B_omega[i, j]))
-  end
-  B_omega_S = Int.(B_omega * S)
-  entries = Tuple(B_omega_S[i, j] for j in 1:R for i in 1:R)
-  return :(($S, SMatrix{$R,$R,Int,$(R * R)}($entries)))
+  S, B = _omega_bilinear_form_scaled_data(
+    _cartan_matrix_data(DT), collect(_cartan_symmetrizer_data(DT))
+  )
+  return :(($S, SMatrix{$R,$R,Int,$(R * R)}($(Tuple(B)))))
 end
 
 omega_bilinear_form_scaled(dt::DynkinType) = omega_bilinear_form_scaled(typeof(dt))
@@ -598,12 +585,20 @@ julia> sub_dynkin_type_with_ordering(TypeD{4}, [2, 3, 4])
 ```
 """
 function sub_dynkin_type_with_ordering(::Type{DT}, vertices) where {DT<:DynkinType}
-  nodes = collect(Int, vertices)
+  return _sub_dynkin_type_with_ordering(
+    _cartan_matrix_data(DT), _type_name(DT), collect(Int, vertices)
+  )
+end
+
+# Value-level core, compiled once instead of per ambient type.
+function _sub_dynkin_type_with_ordering(
+  C::Matrix{Int}, type_name::String, nodes::Vector{Int}
+)
   isempty(nodes) && throw(ArgumentError("the vertex set needs to be non-empty"))
-  allunique(nodes) || throw(ArgumentError("repeated vertex in $vertices"))
-  all(node -> 1 <= node <= rank(DT), nodes) ||
-    throw(ArgumentError("vertex out of range for $(_type_name(DT))"))
-  described, ordering = _classify_cartan_matrix(cartan_matrix(DT)[nodes, nodes])
+  allunique(nodes) || throw(ArgumentError("repeated vertex in $nodes"))
+  all(node -> 1 <= node <= size(C, 1), nodes) ||
+    throw(ArgumentError("vertex out of range for $type_name"))
+  described, ordering = _classify_cartan_matrix(C[nodes, nodes])
   factors = DataType[_simple_dynkin_type(fam, rk) for (fam, rk) in described]
   return _combine_dynkin_factors(factors), nodes[ordering]
 end

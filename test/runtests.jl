@@ -148,6 +148,7 @@ end
     @test hash(Semisimple._make_root_system_runtime(TypeA{2})) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
+    @test_throws DimensionMismatch RootSpaceElem(TypeA{2}, [1, 1, 1])
     @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
     @test α1 * 2 == RootSpaceElem(TypeA{2}, [2, 0])
     @test hash(α1, UInt(0)) == hash(simple_root(RS, 1), UInt(0))
@@ -184,6 +185,18 @@ end
     @test_throws ArgumentError fundamental_weight(TypeA{2}, 0)
     @test_throws ArgumentError fundamental_weight(TypeA{2}, 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
+    for DT in (
+      TypeA{4}, TypeB{3}, TypeC{4}, TypeD{5}, TypeE{7}, TypeF4, TypeG2, TypeB{17},
+      ProductDynkinType{Tuple{TypeA{2},TypeG2}},
+    )
+      R = rank(DT)
+      v = WeightLatticeElem(DT, [(-1)^i * i for i in 1:R])
+      w = WeightLatticeElem(DT, [i % 3 - 1 for i in 1:R])
+      Cinv = cartan_matrix_inverse(DT)
+      @test dot(v, w) == (Cinv * v.vec)' * cartan_bilinear_form(DT) * (Cinv * w.vec)
+      @test dot(v, w) isa Rational{Int}
+    end
+    @test_throws OverflowError dot(typemax(Int) ÷ 2 * ω1, 3 * ω1)
   end
 
   @testset "Character convenience methods" begin
@@ -1431,6 +1444,19 @@ end
 #  Characters — Freudenthal, tensor products, exterior / symmetric powers
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Characters" begin
+  @testset "Dual weights are -w₀(λ)" begin
+    for DT in (
+      TypeA{1}, TypeA{2}, TypeA{5}, TypeB{2}, TypeB{3}, TypeC{3}, TypeC{4}, TypeD{3},
+      TypeD{4}, TypeD{5}, TypeD{6}, TypeD{7}, TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2,
+      TypeA{17}, ProductDynkinType{Tuple{TypeA{3},TypeB{2},TypeE{6}}},
+      ProductDynkinType{Tuple{TypeD{5},TypeA{2}}},
+    )
+      w0 = longest_element(weyl_group(DT))
+      λ = WeightLatticeElem(DT, collect(1:rank(DT)))
+      @test dual(λ) == -(λ * w0)
+      @test dual(dual(λ)) == λ
+    end
+  end
 
   # ─── WeylCharacter basics ─────────────────────────────────────
   @testset "WeylCharacter basics" begin
