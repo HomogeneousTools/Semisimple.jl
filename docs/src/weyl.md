@@ -176,7 +176,7 @@ julia> ω1_a2 = fundamental_weight(TypeA(2), 1);
 julia> degree(ω1_a2)
 3
 
-julia> weyl_dimension(ω1_a2)
+julia> degree(TypeA(2), [1, 0])   # same weight in fundamental weight coordinates
 3
 
 julia> degree(ω1_a2 + fundamental_weight(TypeA(2), 2))   # adjoint
@@ -192,7 +192,6 @@ julia> degree(WeightLatticeElem(TypeA(3), [0, 0, 0]))
 
 ```@docs
 degree
-weyl_dimension
 ```
 
 ## Borel–Weil–Bott theorem

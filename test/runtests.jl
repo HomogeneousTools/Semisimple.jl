@@ -938,12 +938,6 @@ end
   # E8: high-dimensional representation 3ω3 + 5ω8
   @test degree(WeightLatticeElem(TypeE(8), [0, 0, 3, 0, 0, 0, 0, 5])) ==
     big"18190674254761844256000000"
-
-  ω1 = fundamental_weight(TypeA(2), 1)
-  @test weyl_dimension(ω1) == degree(ω1) == 3
-  @test weyl_dimension(TypeA(2), ω1) == 3
-  @test weyl_dimension(TypeA(2), [1, 0]) == 3
-  @test_throws ArgumentError weyl_dimension(TypeB(2), ω1)
 end
 
 # ═══════════════════════════════════════════════════════════════════════

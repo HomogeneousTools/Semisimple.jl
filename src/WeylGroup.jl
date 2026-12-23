@@ -4,7 +4,7 @@ export WeylGroup, WeylGroupElem
 export weyl_group, root_system, gens, gen, longest_element
 export word, weyl_order
 export weyl_orbit, dominant_weights
-export degree, weyl_dimension
+export degree
 export is_singular
 export right_descent_set, left_descent_set
 export bruhat_leq, bruhat_descendants
@@ -674,19 +674,6 @@ julia> degree(TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1])  # adjoint of E8
 ```
 """
 degree(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(WeightLatticeElem(dt, v))
-
-"""
-    weyl_dimension(λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(dt::DynkinType, λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(dt::DynkinType, v::AbstractVector{<:Integer}) -> BigInt
-
-Compute the dimension of the irreducible representation with highest weight
-`λ` via the Weyl dimension formula. This gives the same result as [`degree`](@ref).
-If supplied alongside a weight, `dt` must match its Dynkin type.
-"""
-weyl_dimension(λ::WeightLatticeElem) = degree(λ)
-weyl_dimension(dt::DynkinType, λ::WeightLatticeElem) = (_same(dt, λ.type); degree(λ))
-weyl_dimension(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(dt, v)
 
 """
     is_singular(w::WeightLatticeElem, nodes=1:R) -> Bool
