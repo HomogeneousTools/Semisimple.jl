@@ -1473,6 +1473,22 @@ end
     @test addmul!(V7, WeylCharacter(ω2), 2) === V7
   end
 
+  @testset "Coefficient overflow throws" begin
+    V = WeylCharacter(fundamental_weight(TypeA{1}, 1))
+    @test degree(V^60) == big(2)^60
+    @test_throws OverflowError V^80
+    @test_throws OverflowError (2^40 * V) * (2^40 * V)
+
+    M = typemax(Int) * V
+    @test M - M == WeylCharacter(TypeA{1})
+    @test_throws OverflowError M + V
+    @test_throws OverflowError -M - 2V
+    @test_throws OverflowError 2M
+    @test_throws OverflowError -(-M - V)
+    @test_throws OverflowError add!(1 * M, V)
+    @test_throws OverflowError addmul!(1 * V, M, 2)
+  end
+
   # ─── Dominant character ─────────────────────────────────────────
   @testset "Dominant character" begin
     # A2 standard: V(ω1) has dim 3, only 1 dominant weight (ω1 itself)
