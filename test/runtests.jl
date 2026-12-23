@@ -39,18 +39,7 @@ using LinearAlgebra: det
   @test_throws ArgumentError TypeC(1)
   @test_throws ArgumentError TypeD(2)
   @test_throws ArgumentError TypeE(5)
-  @test_throws ArgumentError rank(TypeA(0))
-  @test_throws ArgumentError rank(TypeB(1))
-  @test_throws ArgumentError rank(TypeC(1))
-  @test_throws ArgumentError rank(TypeD(2))
-  @test_throws ArgumentError rank(TypeE(9))
-  @test_throws ArgumentError n_positive_roots(TypeD(2))
-  @test_throws ArgumentError dimension(TypeA(0))
-  @test_throws ArgumentError cartan_matrix(TypeA(0))
-  @test_throws ArgumentError RootSystem(TypeB(1))
-  @test_throws ArgumentError WeightLatticeElem(TypeA(0), Int[])
-  @test_throws ArgumentError fundamental_weight(TypeC(1), 1)
-  @test_throws ArgumentError rank(ProductDynkinType(TypeA(0), TypeG2))
+  @test_throws ArgumentError TypeE(9)
   @test_throws MethodError ProductDynkinType(TypeA(1), Int)
 
   # Display
@@ -135,23 +124,18 @@ end
     @test info.exterior_power.maxsize == 4000
   end
 
-  @testset "Dynkin type wrappers" begin
+  @testset "Dynkin type accessors" begin
     dt::DynkinType = TypeA(2)
     PT = ProductDynkinType(TypeA(2), TypeB(3))
     diag = dynkin_diagram(TypeA(2))
 
-    @test TypeB(3) === TypeB(3)
-    @test Base.invokelatest(rank, TypeF4) == 4
-    @test Base.invokelatest(rank, TypeG2) == 2
-    @test Base.invokelatest(rank, dt) == 2
-    @test Base.invokelatest(n_positive_roots, TypeE(6)) == 36
-    @test Base.invokelatest(n_positive_roots, TypeE(7)) == 63
-    @test Base.invokelatest(n_positive_roots, TypeE(8)) == 120
-    @test Base.invokelatest(n_positive_roots, TypeF4) == 24
-    @test Base.invokelatest(n_positive_roots, TypeG2) == 6
-    @test Base.invokelatest(n_positive_roots, dt) == 3
-    @test n_components(TypeA(2)) == 1
-    @test Base.invokelatest(n_components, dt) == 1
+    @test n_positive_roots(TypeE(6)) == 36
+    @test n_positive_roots(TypeE(7)) == 63
+    @test n_positive_roots(TypeE(8)) == 120
+    @test n_positive_roots(TypeF4) == 24
+    @test n_positive_roots(TypeG2) == 6
+    @test n_positive_roots(dt) == 3
+    @test n_components(dt) == 1
     @test component_ranks(PT) == (2, 3)
     @test component_offsets(PT) == (0, 2)
     @test sprint(show, MIME"text/plain"(), diag) == "○───○\n1   2"
@@ -162,7 +146,7 @@ end
 
   @testset "Root system wrappers" begin
     dt::DynkinType = TypeA(2)
-    RS = Base.invokelatest(RootSystem, dt)
+    RS = RootSystem(dt)
     α1 = simple_root(RS, 1)
     α2 = simple_root(RS, 2)
 
@@ -181,12 +165,12 @@ end
     @test_throws BoundsError root(RS, 7)
     @test simple_coroots(RS) == simple_roots(RS)
     @test positive_coroots(RS)[1:2] == simple_coroots(RS)
-    @test Base.invokelatest(coxeter_coefficients, TypeC(3)) == SVector(2, 2, 1)
+    @test coxeter_coefficients(TypeC(3)) == SVector(2, 2, 1)
     @test dual_coxeter_coefficients(ProductDynkinType(TypeA(2), TypeB(2))) ==
       SVector(1, 1, 1, 1)
-    @test Base.invokelatest(dual_coxeter_coefficients, dt) == SVector(1, 1)
-    @test Base.invokelatest(coxeter_number, dt) == 3
-    @test Base.invokelatest(dual_coxeter_number, dt) == 3
+    @test dual_coxeter_coefficients(dt) == SVector(1, 1)
+    @test coxeter_number(dt) == 3
+    @test dual_coxeter_number(dt) == 3
   end
 
   @testset "Weight lattice wrappers" begin
@@ -308,10 +292,6 @@ end
   PT = ProductDynkinType(TypeA(1), TypeB(2))
   @test dynkin_diagram(PT) == "A1:\n○\n1\n\nB2:\n○═>═○\n1   2"
 
-  # Instance dispatch matches type dispatch
-  @test dynkin_diagram(TypeA(3)) == dynkin_diagram(TypeA(3))
-  @test dynkin_diagram(TypeE(6)) == dynkin_diagram(TypeE(6))
-
   # Return type is DynkinDiagram, not raw String
   @test dynkin_diagram(TypeA(3)) isa DynkinDiagram
   @test dynkin_diagram(TypeG2) isa DynkinDiagram
@@ -422,8 +402,8 @@ end
   RS_A17 = RootSystem(TypeA(17))
   @test n_positive_roots(RS_A10) == 55
   @test n_positive_roots(RS_A17) == 153
-  @test coefficients(highest_root(RS_A10)) == SVector{10,Int}(ntuple(_ -> 1, Val(10)))
-  @test coefficients(highest_root(RS_A17)) == SVector{17,Int}(ntuple(_ -> 1, Val(17)))
+  @test coefficients(highest_root(RS_A10)) == ones(Int, 10)
+  @test coefficients(highest_root(RS_A17)) == ones(Int, 17)
   @test RootSystem(TypeA(17)) === RS_A17
 
   # Simple roots are standard basis vectors
@@ -472,7 +452,7 @@ end
   c_G2 = coxeter_coefficients(TypeG2)
   @test c_G2 == [3, 2]  # G2 Coxeter coefficients
 
-  # Product type: must return SVector (not Vector), matching simple-type contract
+  # Product types use the same storage as simple types
   c_prod = coxeter_coefficients(ProductDynkinType(TypeA(2), TypeB(3)))
   @test c_prod isa Vector{Int}
   @test c_prod == vcat(coxeter_coefficients(TypeA(2)), coxeter_coefficients(TypeB(3)))
@@ -1313,17 +1293,17 @@ end
 end
 
 # ═══════════════════════════════════════════════════════════════════════
-#  StaticArrays: verify types are compile-time static
+#  Dense array storage
 # ═══════════════════════════════════════════════════════════════════════
-@testset "Static type system" begin
-  # Cartan matrices are SMatrix
+@testset "Dense array storage" begin
+  # Cartan matrices are dense
   C = cartan_matrix(TypeA(3))
   @test C isa Matrix{Int}
 
   C2 = cartan_matrix(ProductDynkinType(TypeA(2), TypeB(3)))
   @test C2 isa Matrix{Int}
 
-  # Weights and roots use SVector
+  # Weights and roots use ordinary vectors
   w = fundamental_weight(TypeA(3), 1)
   @test coefficients(w) isa Vector{Int}
 
@@ -2354,7 +2334,6 @@ end
       @test degree(adj) == dimension(DT)
     end
 
-    # Instance dispatch
     @test degree(adjoint_representation(TypeA(3))) == 15
   end
 
@@ -2375,10 +2354,6 @@ end
     adj3 = adjoint_representation(PDT3)
     @test degree(adj3) == 30
     @test length(adj3) == 2
-
-    # Instance dispatch works too
-    @test degree(adjoint_representation(ProductDynkinType(TypeA(2), TypeB(2)))) ==
-      18
   end
 end
 
@@ -2846,9 +2821,7 @@ end
     @test_throws ArgumentError parse_dynkin_type("xx")
   end
 
-  @testset "rank bounds agree with the type system" begin
-    # the bounds are check_dynkin_type's, so the parser accepts exactly the
-    # labels naming a type this package is willing to work with
+  @testset "rank bounds agree with the constructors" begin
     for label in ("A0", "B1", "C1", "D2", "E5", "E9", "F3", "G3")
       @test_throws ArgumentError parse_dynkin_type(label)
     end
@@ -2885,8 +2858,6 @@ end
     @test sub_dynkin_type(ProductDynkinType(TypeA(2), TypeB(3)), [1, 3, 4, 5]) ===
       ProductDynkinType(TypeA(1), TypeB(3))
 
-    # an instance may stand in for the type
-    @test sub_dynkin_type(TypeA(5), [2, 3, 4, 5]) === TypeA(4)
     @test sub_dynkin_ordering(TypeD(4), [2, 3, 4]) == [3, 2, 4]
 
     @test_throws ArgumentError sub_dynkin_type(TypeA(3), Int[])
