@@ -1139,157 +1139,63 @@ Compute all Littlewood–Richardson coefficients ``c^ν_{αβ}`` for partitions
 Returns a dictionary mapping each partition `ν` (as `Vector{Int}`) to the
 LR coefficient ``c^ν_{αβ}``.
 
-The algorithm fills the skew shape ``ν / α`` with content `β` row by row,
-enforcing:
-1. **Semistandard**: entries weakly increase along rows, strictly increase
-   down columns.
-2. **Ballot (lattice word) condition**: reading the filling right-to-left,
-   top-to-bottom, at every prefix the count of `j` ≥ count of `j+1`.
+The algorithm adds the labels `1, 2, …` to the shape `α` one at a time.  The
+boxes with label `j` form a horizontal strip of size ``β_j``, and we choose how
+many of them go in each row, subject to:
+1. **Semistandard**: the strip has no two boxes in the same column.
+2. **Ballot (lattice word) condition**: for every row ``i``, the number of `j` in
+   rows ``1, …, i`` is at most the number of `j - 1` in rows ``1, …, i - 1``.
 
-We enumerate valid fillings recursively row by row, which implicitly
-determines the partition `ν`.
+The cost depends on the number of tableaux and of rows, not on the number of boxes.
 """
 function _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer)
-  α = copy(α)
-  β = copy(β)
-
-  # Trim trailing zeros from β
-  while length(β) > 0 && β[end] == 0
-    pop!(β)
-  end
-
-  total = sum(β; init=0)
-  nβ = length(β)
-
-  # Pad α to length n
-  while length(α) < n
-    push!(α, 0)
-  end
-
-  if total == 0 || nβ == 0
-    return Dict{Vector{Int},Int}(copy(α) => 1)
-  end
-
+  shape = Int[i <= length(α) ? α[i] : 0 for i in 1:n]
+  content = Int[b for b in β if b > 0]
   result = Dict{Vector{Int},Int}()
-
-  # We enumerate valid fillings of the skew shape ν/α row by row, choosing
-  # labels column-by-column (left to right, weakly increasing). The partition ν
-  # is determined implicitly by where each row stops.
-  #
-  # Ballot condition optimization: within a row, labels are weakly increasing
-  # (left→right), so the reading word (right→left) is weakly decreasing. This
-  # means all (j+1)-labels from a row are read before any j-labels. The ballot
-  # condition can therefore be checked at row boundaries only:
-  #   counts_prev[j] ≥ counts_prev[j+1] + row_count[j+1]  for each j
-  # where counts_prev[j] is the total count of label j from previous rows,
-  # and row_count[j+1] is the number of (j+1)-labels in the current row.
-
-  function enumerate_rows!(
-    result::Dict{Vector{Int},Int},
-    row::Integer,
-    counts::Vector{Int},      # counts[j] = total uses of label j in rows 1..row-1
-    prev_labels::Vector{Int}, # prev_labels[c] = label at column c in row-1 (0 if none)
-    ν_so_far::Vector{Int},    # ν[1..row-1]
-    total_remaining::Integer,
-  )
-    if total_remaining == 0
-      ν = copy(ν_so_far)
-      for i in row:n
-        push!(ν, α[i])
-      end
-      result[ν] = get(result, ν, 0) + 1
-      return nothing
-    end
-
-    if row > n
-      return nothing
-    end
-
-    # Upper bound on ν[row]: at most α[row] + remaining cells, and ≤ ν[row-1]
-    max_ν_row = α[row] + total_remaining
-    if row > 1
-      max_ν_row = min(max_ν_row, ν_so_far[row - 1])
-    end
-
-    function fill_row!(
-      col::Integer,             # current column to fill (1-indexed)
-      min_label::Integer,       # weakly increasing: min label at this column
-      row_counts::Vector{Int},  # row_counts[j] = #j's placed in this row so far
-      remaining::Integer,
-    )
-      # Option 1: stop the row here (ν_row = col - 1)
-      ν_row = col - 1
-      if ν_row >= α[row] && (row == 1 || ν_row <= ν_so_far[row - 1])
-        # Ballot condition: counts[j] ≥ counts[j+1] + row_counts[j+1]
-        ballot_ok = true
-        for j in 1:(nβ - 1)
-          if counts[j] < counts[j + 1] + row_counts[j + 1]
-            ballot_ok = false
-            break
-          end
-        end
-
-        if ballot_ok
-          push!(ν_so_far, ν_row)
-
-          for j in 1:nβ
-            counts[j] += row_counts[j]
-          end
-          old_len = length(prev_labels)
-          while length(prev_labels) < ν_row
-            push!(prev_labels, 0)
-          end
-
-          enumerate_rows!(result, row + 1, counts, prev_labels, ν_so_far, remaining)
-
-          # Restore state
-          for j in 1:nβ
-            counts[j] -= row_counts[j]
-          end
-          while length(prev_labels) > old_len
-            pop!(prev_labels)
-          end
-          pop!(ν_so_far)
-        end
-      end
-
-      (remaining == 0 || col > max_ν_row) && return nothing
-
-      # Column-strict: label must exceed the label above
-      col_min = col <= length(prev_labels) ? prev_labels[col] + 1 : 1
-      effective_min = max(min_label, col_min)
-
-      for j in effective_min:nβ
-        row_counts[j] + counts[j] >= β[j] && continue
-
-        row_counts[j] += 1
-        old_prev = col <= length(prev_labels) ? prev_labels[col] : 0
-        if col <= length(prev_labels)
-          prev_labels[col] = j
-        else
-          while length(prev_labels) < col
-            push!(prev_labels, 0)
-          end
-          prev_labels[col] = j
-        end
-
-        fill_row!(col + 1, j, row_counts, remaining - 1)
-
-        prev_labels[col] = old_prev
-        row_counts[j] -= 1
-      end
-    end
-
-    row_counts = zeros(Int, nβ)
-    fill_row!(α[row] + 1, 1, row_counts, total_remaining)
+  if isempty(content)
+    result[shape] = 1
+  else
+    strips = zeros(Int, n, length(content))
+    _lr_place!(result, shape, content, strips, 1, 1, content[1], 0)
   end
-
-  counts = zeros(Int, nβ)
-  prev_labels = Int[]
-  ν_so_far = Int[]
-  enumerate_rows!(result, 1, counts, prev_labels, ν_so_far, total)
-
   return result
+end
+
+# Choose the number `strips[row, label]` of boxes with this label in this row,
+# and recurse.  `left` boxes with this label remain to be placed, and `above` is
+# the number of boxes with label `label - 1` in the rows before `row - 1`.
+function _lr_place!(
+  result::Dict{Vector{Int},Int}, shape::Vector{Int}, content::Vector{Int},
+  strips::Matrix{Int}, label::Int, row::Int, left::Int, above::Int,
+)
+  n = length(shape)
+  most = left
+  if row > 1
+    # Horizontal strip: stay below the previous row as it was before this label.
+    most = min(most, shape[row - 1] - strips[row - 1, label] - shape[row])
+  end
+  if label > 1
+    row > 1 && (above += strips[row - 1, label - 1])
+    most = min(most, above - (content[label] - left))
+  end
+  # The rows below have room for at most shape[row] - shape[n] boxes.
+  least = max(0, left - (shape[row] - shape[n]))
+
+  for boxes in least:most
+    shape[row] += boxes
+    strips[row, label] = boxes
+    if boxes < left
+      _lr_place!(result, shape, content, strips, label, row + 1, left - boxes, above)
+    elseif label < length(content)
+      _lr_place!(result, shape, content, strips, label + 1, 1, content[label + 1], 0)
+    else
+      ν = copy(shape)
+      result[ν] = get(result, ν, 0) + 1
+    end
+    shape[row] -= boxes
+    strips[row, label] = 0
+  end
+  return nothing
 end
 
 """
