@@ -1377,7 +1377,7 @@ function tensor_product(
   result = _lr_tensor_product(λ, μ, _lr_limit(λ, μ))
   if result === nothing
     small, large = degree(λ) <= degree(μ) ? (λ, μ) : (μ, λ)
-    result = _brauer_klimyk_dominant(dominant_character(small), large)
+    result = _brauer_klimyk_dominant(_dominant_character(small), large)
   end
 
   _set_tensor_cache!(key, result)
