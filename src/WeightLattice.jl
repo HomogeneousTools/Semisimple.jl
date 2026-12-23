@@ -11,6 +11,7 @@ export fundamental_weight, fundamental_weights, weyl_vector
 export is_dominant, conjugate_dominant_weight, conjugate_dominant_weight_with_elem,
   conjugate_dominant_weight_with_length
 export reflect
+export coroot_pairing
 
 # ═══════════════════════════════════════════════════════════════════════════════
 #  WeightLatticeElem
@@ -523,6 +524,40 @@ julia> conjugate_dominant_weight_with_length(WeightLatticeElem(TypeA{3}, [-1, 2,
   len = _fold_dominant!(v, cartan_matrix(DT), nodes)
   return WeightLatticeElem{DT,R}(SVector{R,Int}(v)), len
 end
+
+# ─── Pairing with coroots ───────────────────────────────────────────────────
+
+"""
+    coroot_pairing(λ::WeightLatticeElem{DT,R}, c::RootSpaceElem{DT,R}) -> Int
+    coroot_pairing(β::RootSpaceElem{DT,R}, c::RootSpaceElem{DT,R}) -> Int
+
+Compute the natural pairing ``\\langle c, \\lambda \\rangle`` of a weight ``\\lambda``,
+or of a root ``\\beta`` viewed as a weight, with a coroot ``c``.
+
+The coroot is given in the basis of simple coroots, as returned by
+[`simple_coroots`](@ref), [`positive_coroots`](@ref) and [`highest_coroot`](@ref).
+As ``\\langle \\alpha_i^\\vee, \\omega_j \\rangle = \\delta_{ij}``, the pairing is
+``\\sum_i c_i \\lambda_i``.
+
+# Examples
+```jldoctest
+julia> using Semisimple
+
+julia> c = highest_coroot(RootSystem(TypeB{2}))
+2α1 + α2
+
+julia> coroot_pairing(weyl_vector(TypeB{2}), c)
+3
+
+julia> coroot_pairing(simple_root(RootSystem(TypeB{2}), 1), c)
+2
+```
+"""
+coroot_pairing(λ::WeightLatticeElem{DT,R}, c::RootSpaceElem{DT,R}) where {DT,R} =
+  sum(λ.vec .* c.vec)
+
+coroot_pairing(β::RootSpaceElem{DT,R}, c::RootSpaceElem{DT,R}) where {DT,R} =
+  coroot_pairing(WeightLatticeElem(β), c)
 
 # ─── Inner products involving weights ────────────────────────────────────────
 
