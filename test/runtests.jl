@@ -1653,6 +1653,19 @@ end
     @test sum(values(freudenthal_formula(fundamental_weight(TypeF4, 4)))) == 26
   end
 
+  @testset "Freudenthal beyond Int" begin
+    # dim V(ρ) = 2^63 for E₇, so the recursion has to run in BigInt
+    DT = TypeE{7}
+    ρ = weyl_vector(DT)
+    @test degree(ρ) == big(2)^63
+    orbit_size(ν) = begin
+      zeros_ν = findall(iszero, ν)
+      isempty(zeros_ν) && return weyl_order(DT)
+      weyl_order(DT) ÷ weyl_order(sub_dynkin_type(DT, zeros_ν))
+    end
+    @test sum(m * orbit_size(ν) for (ν, m) in dominant_character(ρ)) == big(2)^63
+  end
+
   # ─── Tensor products ─────────────────────────────────────────────
   @testset "Tensor products" begin
     # A2: V(ω1) ⊗ V(ω1) = V(2ω1) + V(ω2)
@@ -1696,6 +1709,29 @@ end
     # Character arithmetic prunes zero-multiplicity terms
     @test iszero(WeylCharacter(ω1) + (-WeylCharacter(ω1)))
     @test iszero(WeylCharacter(ω1) - WeylCharacter(ω1))
+  end
+
+  @testset "Brauer–Klimyk accumulator types" begin
+    for (DT, λ, μ) in (
+      (TypeB{4}, [1, 0, 1, 0], [1, 1, 1, 1]),
+      (TypeG2, [2, 1], [3, 0]),
+      (TypeE{8}, [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1]),
+      (ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}, [1, 1, 0, 1], [2, 0, 1, 1]),
+    )
+      dc = dominant_character(WeightLatticeElem(DT, λ))
+      μ = WeightLatticeElem(DT, μ)
+      expected = Semisimple._brauer_klimyk_accumulate(BigInt, dc, μ)
+      @test Semisimple._brauer_klimyk_accumulate(Int, dc, μ) == expected
+      @test Semisimple._brauer_klimyk_dominant(dc, μ) == expected
+
+      # Too large for the Int bound, but the final coefficients still fit
+      c = typemax(Int) ÷ maximum(m -> abs(m), values(expected.terms))
+      scaled = Dict(ν => c * m for (ν, m) in dc)
+      @test Semisimple._brauer_klimyk_dominant(scaled, μ) == c * expected
+      # Final coefficients that do not fit throw instead of wrapping
+      huge = Dict(ν => big(2)^64 * m for (ν, m) in dc)
+      @test_throws InexactError Semisimple._brauer_klimyk_dominant(huge, μ)
+    end
   end
 
   # ─── Littlewood–Richardson rule ──────────────────────────────────

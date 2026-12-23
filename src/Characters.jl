@@ -651,7 +651,16 @@ function _dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
 
   RS = RootSystem(DT)
   S, B_omega_S = omega_bilinear_form_scaled(DT)
+
+  # All terms of the Freudenthal sum Σ are nonnegative and
+  # 2SΣ = m(μ)·S(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·S|λ+ρ|², so when that bound fits in
+  # an Int, so does every intermediate of the recursion.
+  λρ_vec = λ.vec .+ 1
+  bound = degree(λ) * dot(λρ_vec, B_omega_S * λρ_vec)
+  T = bound <= typemax(Int) ? Int : BigInt
+
   dom_result = _dominant_character_kernel(
+    T,
     λ.vec,
     cartan_matrix(DT),
     cartan_matrix_inverse(DT),
@@ -674,6 +683,7 @@ end
 # caller's compile-time-constant Cartan data, which would reintroduce the
 # per-Dynkin-type compilation cost.
 Base.@constprop :none function _dominant_character_kernel(
+  ::Type{T},
   λ_vec::SVector{R,Int},
   C::SMatrix{R,R,Int},
   Cinv::SMatrix{R,R,Rational{Int}},
@@ -683,7 +693,7 @@ Base.@constprop :none function _dominant_character_kernel(
   S::Int,
   B_omega_S::SMatrix{R,R,Int},
   type_name::String,
-) where {R}
+) where {T<:Integer,R}
   # ─── Phase 1: compute dominant weights below λ ─────────────────────
   dom_weights = _dominant_weights_kernel(λ_vec, C, Cinv, pos_roots)
 
@@ -696,11 +706,10 @@ Base.@constprop :none function _dominant_character_kernel(
   end
 
   # Dominant multiplicities array (indexed by dom_index).
-  # BigInt is required because the Freudenthal inner sum Σ and the
-  # resulting multiplicities can exceed typemax(Int64) for large
-  # representations (e.g. V(ρ) of E₈).
-  dom_mults = [BigInt(0) for _ in 1:n_dom]
-  dom_mults[1] = BigInt(1)  # m(λ) = 1
+  # The caller picks T: the inner sum Σ and the resulting multiplicities can
+  # exceed typemax(Int64) for large representations (e.g. V(ρ) of E₈).
+  dom_mults = zeros(T, n_dom)
+  dom_mults[1] = one(T)  # m(λ) = 1
 
   # ─── Precompute root data ──────────────────────────────────────────
   n_pos = length(pos_roots)
@@ -728,7 +737,7 @@ Base.@constprop :none function _dominant_character_kernel(
   # We process indices 2..n_dom (each weight is below λ).
   for idx in 2:n_dom
     μ_vec = dom_weights[idx]
-    Σ = BigInt(0)
+    Σ = zero(T)
 
     # ── gather_roots: merge W_μ-equivalent roots ──────────────────────
     # When μ_j == 0, the simple reflection s_j stabilises μ.
@@ -1021,21 +1030,29 @@ function _brauer_klimyk_dominant(
 ) where {DT,R}
   is_dominant(μ) || throw(ArgumentError("Weight μ must be dominant"))
 
+  # Every partial sum below is a signed sum over orbit points, hence bounded by
+  # Σ|m|·|W|.  When that fits in an Int, so does everything we accumulate.
+  bound = weyl_order(DT) * sum(m -> abs(BigInt(m)), values(dom_char); init=BigInt(0))
+  T = bound <= typemax(Int) ? Int : BigInt
+  return _brauer_klimyk_accumulate(T, dom_char, μ)
+end
+
+# Accumulates in `T`, which the caller must have checked to be large enough.
+function _brauer_klimyk_accumulate(
+  ::Type{T}, dom_char::Dict{SVector{R,Int},<:Integer}, μ::WeightLatticeElem{DT,R}
+) where {T<:Integer,DT,R}
   C = cartan_matrix(DT)
-  # Accumulate in BigInt: dom_char may now carry BigInt multiplicities, and
-  # the orbit-sum can also exceed Int range. Final per-irreducible totals are
-  # narrowed to Int when wrapped in WeylCharacter below.
-  #
   # The accumulator is keyed by coordinate vectors (not WeightLatticeElem), so
   # the orbit-traversal closure below captures only rank-typed state and the
   # weylloop instantiation is shared by all Dynkin types of rank R.
-  acc = Dict{SVector{R,Int},BigInt}()
+  acc = Dict{SVector{R,Int},T}()
   dr = MVector{R,Int}(undef)      # workspace for dot_reduce
   v_buf = Vector{Int}(undef, R)   # reusable buffer for weylloop input
   μ_vec = μ.vec
 
-  for (λ_dom_vec, m) in dom_char
-    iszero(m) && continue
+  for (λ_dom_vec, mult) in dom_char
+    iszero(mult) && continue
+    m = T(mult)
 
     # Traverse the Weyl orbit of λ_dom, applying dot_reduce(μ + w) inline.
     copyto!(v_buf, λ_dom_vec)
@@ -1070,7 +1087,7 @@ function _brauer_klimyk_dominant(
 
       if ε != 0
         ν = SVector{R,Int}(dr)
-        acc[ν] = get(acc, ν, BigInt(0)) + ε * m
+        acc[ν] = get(acc, ν, zero(T)) + ε * m
       end
     end
   end
