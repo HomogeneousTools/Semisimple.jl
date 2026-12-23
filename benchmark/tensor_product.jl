@@ -21,13 +21,13 @@
 #    If Oscar cannot be loaded the Oscar columns are skipped gracefully.
 #
 #  Caching notes:
-#    Semisimple.jl    — cache cleared *inside* every timed call via clear_all_caches!()
+#    Semisimple.jl    — cache cleared *inside* every timed call via clear_caches!()
 #                (both tensor_product / lr_tensor_product / brauer_klimyk paths).
 #                This measures pure cold computation comparable to Oscar.
 #    Oscar     — no persistent cross-call cache; every call is "cold".
 #                The RootSystem object is pre-constructed once outside timing
 #                so its internal caches (positive_roots, weyl_group, …) are
-#                warm — analogous to Semisimple.jl's type specialisation / JIT.
+#                warm before timing starts.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 using BenchmarkTools
@@ -77,15 +77,10 @@ fmt_time(ns) =
 
 # ─── Oscar type mapping ───────────────────────────────────────────────────────
 
-oscar_cartan(DT::DynkinType) = (:A, N)
-oscar_cartan(::Type{TypeB(N)}) = (:B, N)
-oscar_cartan(::Type{TypeC(N)}) = (:C, N)
-oscar_cartan(::Type{TypeD(N)}) = (:D, N)
-oscar_cartan(::Type{TypeE(6)}) = (:E, 6)
-oscar_cartan(::Type{TypeE(7)}) = (:E, 7)
-oscar_cartan(::Type{TypeE(8)}) = (:E, 8)
-oscar_cartan(::Type{TypeF4}) = (:F, 4)
-oscar_cartan(::Type{TypeG2}) = (:G, 2)
+function oscar_cartan(dt::DynkinType)
+  family, n = only(dt.factors)
+  return Symbol(family), n
+end
 
 # ─── Benchmark kernel functions ───────────────────────────────────────────────
 
@@ -93,7 +88,7 @@ oscar_cartan(::Type{TypeG2}) = (:G, 2)
 function _bench_lie_tensor_cold(
   DT::DynkinType, c1::Tuple, c2::Tuple
 )
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, c1)
   μ = WeightLatticeElem(DT, c2)
   tensor_product(λ, μ)
@@ -102,9 +97,9 @@ end
 # Cold LR: LR is combinatorial (no Freudenthal cache) but we clear anyway for
 # consistency with the "cold" contract used throughout this file.
 function _bench_lie_lr_cold(
-  DT::DynkinType, c1::NTuple{N,Int}, c2::NTuple{N,Int}
+  DT::DynkinType, c1::Tuple, c2::Tuple
 )
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, c1)
   μ = WeightLatticeElem(DT, c2)
   lr_tensor_product(λ, μ)
@@ -112,9 +107,9 @@ end
 
 # Cold BK: Freudenthal cache cleared before computing the smaller character.
 function _bench_lie_bk_cold(
-  DT::DynkinType, c1::NTuple{N,Int}, c2::NTuple{N,Int}
+  DT::DynkinType, c1::Tuple, c2::Tuple
 )
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, c1)
   μ = WeightLatticeElem(DT, c2)
   if Semisimple.degree(λ) > Semisimple.degree(μ)
@@ -279,21 +274,22 @@ function run_lr_bk_case(
   samples_oscar=50,
   skip_large_oscar=false,
 )
+  N = rank(DT)
   c1_tup = NTuple{N,Int}(c1)
   c2_tup = NTuple{N,Int}(c2)
 
   # warmup
-  _bench_lie_lr_cold(TypeA(N), c1_tup, c2_tup)
-  _bench_lie_bk_cold(TypeA(N), c1_tup, c2_tup)
+  _bench_lie_lr_cold(DT, c1_tup, c2_tup)
+  _bench_lie_bk_cold(DT, c1_tup, c2_tup)
   tp = lr_tensor_product(
     WeightLatticeElem(DT, c1_tup),
     WeightLatticeElem(DT, c2_tup),
   )
   n_irreps = length(tp.terms)
 
-  b_lr = @benchmark _bench_lie_lr_cold($(TypeA(N)), $c1_tup, $c2_tup) evals = 1 samples =
+  b_lr = @benchmark _bench_lie_lr_cold($DT, $c1_tup, $c2_tup) evals = 1 samples =
     samples
-  b_bk = @benchmark _bench_lie_bk_cold($(TypeA(N)), $c1_tup, $c2_tup) evals = 1 samples =
+  b_bk = @benchmark _bench_lie_bk_cold($DT, $c1_tup, $c2_tup) evals = 1 samples =
     samples
 
   b_oscar = nothing

@@ -18,13 +18,13 @@
 #    If Oscar cannot be loaded the Oscar columns are skipped gracefully.
 #
 #  Caching notes:
-#    Semisimple.jl    — cache cleared *inside* the timed call via clear_all_caches!()
+#    Semisimple.jl    — cache cleared *inside* the timed call via clear_caches!()
 #                This measures pure computation time with no persistent cross-call cache,
 #                directly comparable to Oscar.jl.
 #    Oscar     — no persistent cross-call cache; every call is "cold".
 #                The RootSystem object is pre-constructed once outside timing
 #                so its internal caches (positive_roots, weyl_group, …) are
-#                warm — analogous to Semisimple.jl's type specialisation / JIT.
+#                warm before timing starts.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 using BenchmarkTools
@@ -97,7 +97,7 @@ end
 
 # Clear cache *inside* the function — the full clear cost is included in timing.
 function _bench_lie_cold(DT::DynkinType, coords::Tuple)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   dominant_character(WeightLatticeElem(DT, coords))
 end
 
@@ -108,15 +108,10 @@ end
 
 # ─── Oscar type mapping ───────────────────────────────────────────────────────
 
-oscar_cartan(DT::DynkinType) = (:A, N)
-oscar_cartan(::Type{TypeB(N)}) = (:B, N)
-oscar_cartan(::Type{TypeC(N)}) = (:C, N)
-oscar_cartan(::Type{TypeD(N)}) = (:D, N)
-oscar_cartan(::Type{TypeE(6)}) = (:E, 6)
-oscar_cartan(::Type{TypeE(7)}) = (:E, 7)
-oscar_cartan(::Type{TypeE(8)}) = (:E, 8)
-oscar_cartan(::Type{TypeF4}) = (:F, 4)
-oscar_cartan(::Type{TypeG2}) = (:G, 2)
+function oscar_cartan(dt::DynkinType)
+  family, n = only(dt.factors)
+  return Symbol(family), n
+end
 
 # ─── Result storage ───────────────────────────────────────────────────────────
 

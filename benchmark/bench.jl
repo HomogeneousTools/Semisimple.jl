@@ -129,7 +129,6 @@ end
 header("3. Warm: Weyl orbit computation")
 
 function bench_weyl_orbit(DT::DynkinType, coords)
-  R = rank(DT)
   w = WeightLatticeElem(DT, coords)
   return weyl_orbit(w)
 end
@@ -180,7 +179,6 @@ end
 
 # High-weight representations
 function bench_degree_hw(DT::DynkinType, coords)
-  R = rank(DT)
   hw = WeightLatticeElem(DT, coords)
   return degree(hw)
 end
@@ -219,8 +217,7 @@ end
 header("5. Cold: Freudenthal formula")
 
 function bench_freudenthal(DT::DynkinType, coords)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   hw = WeightLatticeElem(DT, coords)
   return freudenthal_formula(hw)
 end
@@ -273,8 +270,7 @@ end
 header("6. Cold: Tensor product decomposition")
 
 function bench_tensor(DT::DynkinType, c1, c2)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, c1)
   μ = WeightLatticeElem(DT, c2)
   return tensor_product(λ, μ)
@@ -320,8 +316,7 @@ function bench_lr(DT::DynkinType, c1, c2)
 end
 
 function bench_bk(DT::DynkinType, c1, c2)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, c1)
   μ = WeightLatticeElem(DT, c2)
   if Semisimple.degree(λ) > Semisimple.degree(μ)
@@ -369,15 +364,13 @@ end
 header("8. Cold: Exterior and symmetric powers")
 
 function bench_exterior(DT::DynkinType, coords, k)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, coords)
   return ⋀(k, λ)
 end
 
 function bench_symmetric(DT::DynkinType, coords, k)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, coords)
   return Sym(k, λ)
 end
@@ -481,7 +474,7 @@ end
 
 # ─── Deep non-dominant weights ───────────────────────────────────────────────
 
-function bench_bwb_deep(DT::DynkinType, weights)
+function bench_bwb_deep(weights)
   for w in weights
     _borel_weil_bott(w)
   end
@@ -511,8 +504,8 @@ bwb_deep_cases = [
 
 for (DT, n, scale, label) in bwb_deep_cases
   weights = make_deep_weights(DT, n, scale)
-  bench_bwb_deep(DT, weights)
-  b = @benchmark bench_bwb_deep($DT, $weights) evals = 1 samples = 50
+  bench_bwb_deep(weights)
+  b = @benchmark bench_bwb_deep($weights) evals = 1 samples = 50
   report("$(sprint(show,DT)): $label", b; category="warm_bwb")
 end
 
@@ -523,8 +516,7 @@ end
 header("10. Cold: Plethysm")
 
 function bench_plethysm(DT::DynkinType, coords, partition)
-  R = rank(DT)
-  Semisimple.clear_all_caches!()
+  Semisimple.clear_caches!()
   λ = WeightLatticeElem(DT, coords)
   return plethysm(partition, λ)
 end
@@ -568,7 +560,6 @@ end
 header("11. Warm: Adams operator")
 
 function bench_adams(DT::DynkinType, coords, k)
-  R = rank(DT)
   λ = WeightLatticeElem(DT, coords)
   return adams_operator(λ, k)
 end
@@ -601,7 +592,6 @@ end
 header("12. Warm: character_from_weights (peeling decomposition)")
 
 function bench_cfw(DT::DynkinType, coords)
-  R = rank(DT)
   λ = WeightLatticeElem(DT, coords)
   ff = freudenthal_formula(λ)
   return character_from_weights(DT, ff)
