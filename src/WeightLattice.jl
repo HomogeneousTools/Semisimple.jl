@@ -10,7 +10,7 @@ export reflect
     WeightLatticeElem
 
 An element of the weight lattice for Dynkin type `DT` of rank `R`,
-stored as an `Vector{Int}` of coordinates in the fundamental weight basis
+stored as a `Vector{Int}` of coordinates in the fundamental weight basis
 ``(\\omega_1, \\ldots, \\omega_r)``.
 
 The pairing with the i-th simple coroot is simply `w[i]`:
@@ -19,12 +19,13 @@ The pairing with the i-th simple coroot is simply `w[i]`:
 ## Constructors
 
     WeightLatticeElem(DT::DynkinType, v::AbstractVector{<:Integer})
+    WeightLatticeElem(DT::DynkinType, v::Tuple{Vararg{Integer}})
     WeightLatticeElem(DT::DynkinType)
 
 The one-argument form is the zero weight, saving the caller from spelling out a vector of
 `rank(DT)` zeros.
 
-When `v` has fewer entries than `rank(DT)`, the remaining coordinates are
+When an input vector has fewer entries than `rank(DT)`, the remaining coordinates are
 silently filled with zeros. When `v` has more entries than `rank(DT)`, a
 warning is emitted and only the first `rank(DT)` entries are used.
 
@@ -251,7 +252,7 @@ julia> reflect(fundamental_weight(TypeA(2), 1), simple_root(RootSystem(TypeA(2))
 """
 function reflect(w::WeightLatticeElem, β::RootSpaceElem)
   dt = _same(w.type, β.type)
-  is_root(RootSystem(dt), β) || throw(ArgumentError("β must be a root"))
+  is_root(β) || throw(ArgumentError("β must be a root"))
   d = dt.symmetrizer
   Cβ = dt.cartan * β.vec
   numer = denom = 0
@@ -440,8 +441,8 @@ dot(w::WeightLatticeElem, r::RootSpaceElem) = dot(r, w)
     dot(w1::WeightLatticeElem, w2::WeightLatticeElem) -> Rational{Int}
 
 Compute the inner product ``(\\lambda, \\mu)`` between two weights.
-Both are given in fundamental-weight coordinates; the implementation converts
-to root coordinates and applies the bilinear form there.
+Both weights are given in fundamental-weight coordinates. The computation uses
+the stored scaled bilinear form in this basis.
 
 # Examples
 ```jldoctest

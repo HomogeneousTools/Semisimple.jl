@@ -16,7 +16,7 @@ import LinearAlgebra: dot
     RootSpaceElem
 
 An element of the root space for Dynkin type `DT` of rank `R`,
-stored as an `Vector{Int}` of coordinates in the simple root basis.
+stored as a `Vector{Int}` of coordinates in the simple root basis.
 
 # Examples
 ```jldoctest
@@ -146,7 +146,7 @@ function _rootdata(dt::DynkinType)
     pos_roots, pos_coroots, refl = _compute_positive_roots_and_reflections(
       dt.cartan, dt.rank
     )
-    data = RootData(pos_roots, pos_coroots, refl, _highest_coroot_index(pos_coroots))
+    data = RootData(pos_roots, pos_coroots, refl, findmax(sum, pos_coroots)[2])
     @atomic :release dt.rootdata = data
     return data
   finally
@@ -161,37 +161,9 @@ function RootSystem(dt::DynkinType)
   )
 end
 
-function _root_height(v)
-  total = zero(Int)
-  @inbounds for x in v
-    total += x
-  end
-  return total
-end
-
-function _highest_coroot_index(pos_coroots)
-  best_idx = 1
-  best_height = _root_height(pos_coroots[1])
-  for i in 2:length(pos_coroots)
-    h = _root_height(pos_coroots[i])
-    if h > best_height
-      best_idx = i
-      best_height = h
-    end
-  end
-  return best_idx
-end
-
-function _is_nonnegative(v)
-  @inbounds for x in v
-    x < 0 && return false
-  end
-  return true
-end
-
 function _sort_positive_root_data(pos_roots, pos_coroots, refl_data, rk)
   n_pos = length(pos_roots)
-  heights = [_root_height(r) for r in pos_roots]
+  heights = map(sum, pos_roots)
   perm = sortperm(heights; alg=MergeSort)
   inv_perm = Vector{Int}(undef, n_pos)
   for (new_i, old_i) in enumerate(perm)
@@ -251,7 +223,7 @@ function _compute_positive_roots_and_reflections(C::AbstractMatrix{Int}, rk::Int
       new_root[s] -= pairing
       new_coroot = copy(coroot_i)
       new_coroot[s] -= copairing
-      _is_nonnegative(new_root) ||
+      all(>=(0), new_root) ||
         error("Positive-root reflection unexpectedly left the positive cone")
       idx = get(root_index, new_root, 0)
       if idx == 0
@@ -581,7 +553,6 @@ _degrees((c, N)::Factor) =
 _percomponent(f, dt::DynkinType) = reduce(vcat, map(f, dt.factors))
 """
     coxeter_coefficients(DT::DynkinType) -> Vector{Int}
-    coxeter_coefficients(dt::DT) -> Vector{Int}
 
 Return the **Coxeter labels** (also called marks): the coefficients of the
 highest root in the simple root basis:
@@ -610,7 +581,6 @@ julia> coxeter_coefficients(TypeB(2))
 coxeter_coefficients(dt::DynkinType) = _percomponent(_coxeter, dt)
 """
     dual_coxeter_coefficients(DT::DynkinType) -> Vector{Int}
-    dual_coxeter_coefficients(dt::DT) -> Vector{Int}
 
 Return the **dual Coxeter coefficients**: the coefficients of simple roots in the
 highest short root of the dual root system (Langlands dual). The dual Coxeter number
@@ -637,7 +607,6 @@ julia> dual_coxeter_coefficients(TypeG2)
 dual_coxeter_coefficients(dt::DynkinType) = _percomponent(_dual_coxeter, dt)
 """
     degrees_fundamental_invariants(DT::DynkinType) -> Vector{Int}
-    degrees_fundamental_invariants(dt::DT) -> Vector{Int}
 
 Return the degrees of the fundamental invariants of the Weyl group action on the
 polynomial ring.
@@ -673,7 +642,6 @@ julia> degrees_fundamental_invariants(TypeG2)
 degrees_fundamental_invariants(dt::DynkinType) = _percomponent(_degrees, dt)
 """
     coxeter_number(DT::DynkinType) -> Int
-    coxeter_number(dt::DT) -> Int
 
 Return the **Coxeter number** ``h`` of the Dynkin type, defined as
 ``h = 1 + \\sum_i m_i``
@@ -699,7 +667,6 @@ julia> coxeter_number(TypeG2)
 coxeter_number(dt::DynkinType) = 1 + sum(coxeter_coefficients(dt))
 """
     dual_coxeter_number(DT::DynkinType) -> Int
-    dual_coxeter_number(dt::DT) -> Int
 
 Return the **dual Coxeter number** ``h^\\vee`` of the Dynkin type, which is the Coxeter
 number of the Langlands dual root system.
@@ -724,7 +691,7 @@ julia> dual_coxeter_number(TypeG2)
 dual_coxeter_number(dt::DynkinType) = 1 + sum(dual_coxeter_coefficients(dt))
 
 """
-    is_root(RS::RootSystem, v::RootSpaceElem) -> Bool
+    is_root(v::RootSpaceElem) -> Bool
 
 Check whether `v` is a root.
 
@@ -732,16 +699,14 @@ Check whether `v` is a root.
 ```jldoctest
 julia> using Semisimple
 
-julia> RS = RootSystem(TypeA(2));
-
-julia> is_root(RS, RootSpaceElem(TypeA(2), [1, 1]))
+julia> is_root(RootSpaceElem(TypeA(2), [1, 1]))
 true
 ```
 """
-is_root(RS::RootSystem, v::RootSpaceElem) =
-  is_positive_root(RS, v) || is_positive_root(RS, -v)
+is_root(v::RootSpaceElem) = is_positive_root(v) || is_positive_root(-v)
+
 """
-    is_positive_root(RS::RootSystem, v::RootSpaceElem) -> Bool
+    is_positive_root(v::RootSpaceElem) -> Bool
 
 Check whether `v` is a positive root.
 
@@ -749,17 +714,15 @@ Check whether `v` is a positive root.
 ```jldoctest
 julia> using Semisimple
 
-julia> RS = RootSystem(TypeA(2));
-
-julia> is_positive_root(RS, RootSpaceElem(TypeA(2), [-1, 0]))
+julia> is_positive_root(RootSpaceElem(TypeA(2), [-1, 0]))
 false
 ```
 """
-function is_positive_root(RS::RootSystem, v::RootSpaceElem)
-  s = @atomic :acquire RS.type.rootset
+function is_positive_root(v::RootSpaceElem)
+  s = @atomic :acquire v.type.rootset
   if s === nothing
-    s = Set(RS.positive_roots_list)
-    @atomic :release RS.type.rootset = s
+    s = Set(_rootdata(v.type).positive_roots_list)
+    @atomic :release v.type.rootset = s
   end
   v.vec in s
 end

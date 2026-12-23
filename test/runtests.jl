@@ -574,22 +574,26 @@ end
   @test α1 == α1
   @test α1 != α2
 
-  # is_positive_root
-  @test is_positive_root(RS_A2, α1)
-  @test is_positive_root(RS_A2, α1 + α2)
-  @test !is_positive_root(RS_A2, -α1)
+  @test is_positive_root(RootSpaceElem(TypeB(2), [1, 2]))
+  @test !is_root(RootSpaceElem(TypeC(2), [1, 2]))
+  @test is_root(α1)
+  @test is_root(-α1)
+  @test !is_root(2 * α1)
+  @test is_positive_root(α1)
+  @test is_positive_root(α1 + α2)
+  @test !is_positive_root(-α1)
 
   # clear_caches! must not break is_positive_root on re-use
   RS_E6 = RootSystem(TypeE(6))
   α_E6 = simple_roots(RS_E6)[1]
-  @test is_positive_root(RS_E6, α_E6)
+  @test is_positive_root(α_E6)
   clear_caches!()
   # After clearing, is_positive_root must still work (cache repopulates on demand)
-  @test is_positive_root(RS_E6, α_E6)
-  @test !is_positive_root(RS_E6, -α_E6)
+  @test is_positive_root(α_E6)
+  @test !is_positive_root(-α_E6)
   # And a fresh root system should also work
   RS_B3 = RootSystem(TypeB(3))
-  @test is_positive_root(RS_B3, simple_roots(RS_B3)[2])
+  @test is_positive_root(simple_roots(RS_B3)[2])
 
   # Compact show for RootSpaceElem
   io = IOBuffer()

@@ -98,13 +98,13 @@ coefficients
 ## Root queries
 
 ```jldoctest roots
-julia> is_root(RS, α1 + α2)
+julia> is_root(α1 + α2)
 true
 
-julia> is_positive_root(RS, α1 + α2)
+julia> is_positive_root(α1 + α2)
 true
 
-julia> is_root(RS, 2 * α1)
+julia> is_root(2 * α1)
 false
 ```
 
