@@ -321,6 +321,18 @@ This is the representation-ring analogue of the classical identity
 relating elementary symmetric polynomials ``e_k`` to power-sum
 polynomials ``p_r``.
 
+For the standard representations ``\mathrm{V}`` and ``\mathrm{W}`` of two factors of
+type ``\mathrm{A}``, or their duals, the answer is known in closed form. This is
+**Cauchy's formula**, which is used instead:
+
+```math
+\bigwedge\nolimits^k(\mathrm{V} \boxtimes \mathrm{W}) = \bigoplus_{|\lambda| = k} \mathrm{S}_\lambda \mathrm{V} \boxtimes \mathrm{S}_{\lambda'} \mathrm{W}
+```
+
+Here ``\lambda'`` is the conjugate partition, and the Schur functors ``\mathrm{S}_\lambda \mathrm{V}``
+and ``\mathrm{S}_{\lambda'} \mathrm{W}`` are irreducible or zero. For example, the tangent
+bundle of a Grassmannian is of this form.
+
 Both `WeightLatticeElem` and `WeylCharacter` are accepted:
 
 ```jldoctest chars
@@ -390,6 +402,8 @@ k \cdot \mathrm{Sym}^k(\mathrm{V}) = \sum_{r=1}^{k} \psi^r(\mathrm{V}) \cdot \ma
 This is the representation-ring analogue of the identity
 ``k \, h_k = \sum_{r=1}^{k} p_r \, h_{k-r}``
 for complete homogeneous symmetric polynomials ``h_k``.
+Cauchy's formula again replaces it for ``\mathrm{V} \boxtimes \mathrm{W}`` as above, now
+without conjugating the partition.
 
 Both `WeightLatticeElem` and `WeylCharacter` are accepted:
 
