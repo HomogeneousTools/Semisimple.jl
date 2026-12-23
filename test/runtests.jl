@@ -3,7 +3,7 @@ using Semisimple
 using Aqua
 import Semisimple: _borel_weil_bott  # no longer publicly exported; tested here via explicit import
 using StaticArrays
-using LinearAlgebra: det
+using LinearAlgebra: LinearAlgebra, det
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Dynkin types
@@ -19,6 +19,7 @@ using LinearAlgebra: det
   @test rank(TypeE{8}) == 8
   @test rank(TypeF4) == 4
   @test rank(TypeG2) == 2
+  @test rank === LinearAlgebra.rank  # so that using both packages is not ambiguous
   @test TypeB{3}() isa TypeB{3}
   @test TypeC{3}() isa TypeC{3}
   @test TypeD{4}() isa TypeD{4}
@@ -94,6 +95,8 @@ end
     diag = dynkin_diagram(TypeA{2})
 
     @test TypeB(3) isa TypeB{3}
+    @test TypeA(Int32(3)) === TypeA{3}()
+    @test TypeE(big(6)) === TypeE{6}()
     @test Semisimple.is_valid_dynkin_type(TypeF4)
     @test Semisimple.is_valid_dynkin_type(TypeG2)
     @test Semisimple._invalid_dynkin_type_message(TypeF4) == "TypeF4 is valid"
@@ -142,6 +145,7 @@ end
     α2 = simple_root(RS, 2)
 
     @test Semisimple._make_root_system_runtime(TypeA{17}) == RootSystem(TypeA{17})
+    @test hash(Semisimple._make_root_system_runtime(TypeA{2})) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
     @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
@@ -154,7 +158,8 @@ end
     @test roots(RS) == vcat(positive_roots(RS), negative_roots(RS))
     @test root(RS, 1) == positive_root(RS, 1)
     @test root(RS, 4) == negative_root(RS, 1)
-    @test_throws BoundsError root(RS, 7)
+    @test_throws BoundsError(RS, 7) root(RS, 7)
+    @test_throws BoundsError(RS, 3) simple_root(RS, 3)
     @test simple_coroots(RS) == simple_roots(RS)
     @test positive_coroots(RS)[1:2] == simple_coroots(RS)
     @test Base.invokelatest(coxeter_coefficients, TypeC{3}) == SVector(2, 2, 1)
@@ -169,6 +174,10 @@ end
     RS = RootSystem(TypeA{2})
     ω1 = fundamental_weight(TypeA{2}, 1)
 
+    @test fundamental_weights(TypeA{2}) .+ ω1 ==
+      [2 * ω1, ω1 + fundamental_weight(TypeA{2}, 2)]
+    @test all(is_root.(RS, roots(RS)))
+    @test ω1 .* gens(weyl_group(TypeA{2})) == [reflect(ω1, 1), ω1]
     @test ω1 * 2 == 2 * ω1
     @test zero(ω1) == WeightLatticeElem(TypeA{2}, [0, 0])
     @test fundamental_weights(TypeA{2}) == [fundamental_weight(TypeA{2}, i) for i in 1:2]
@@ -192,6 +201,7 @@ end
     @test first.(sum_pairs) == [ω1, ω2]
     @test last.(sum_pairs) == [1, 1]
     @test sum_pairs == [ω1 => 1, ω2 => 1]
+    @test collect(V) isa Vector{Pair{typeof(ω1),Int}}
     @test sprint(show, WeylCharacter(TypeA{2})) == "0"
     @test sprint(show, V) == "A2(1, 0)"
     @test sprint(show, -V) == "-A2(1, 0)"
@@ -2488,8 +2498,7 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Aqua" begin
   # ambiguities=false: @generated functions can trigger false positives
-  # stale_deps=false: Aqua flags itself as stale when run via include() rather than Pkg.test()
-  Aqua.test_all(Semisimple; ambiguities=false, stale_deps=false)
+  Aqua.test_all(Semisimple; ambiguities=false)
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2924,6 +2933,8 @@ end
     @test_throws ArgumentError parse_dynkin_type("3A")
     @test_throws ArgumentError parse_dynkin_type("Z9")
     @test_throws ArgumentError parse_dynkin_type("xx")
+    @test_throws ArgumentError parse_dynkin_type("A3x")
+    @test_throws ArgumentError parse_dynkin_type("A2xxB3")
   end
 
   @testset "rank bounds agree with the type system" begin

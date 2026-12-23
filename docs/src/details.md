@@ -314,9 +314,8 @@ true
 ## Thread safety
 
 !!! warning "Cache thread-safety guarantees are limited"
-    The small `Dict` singleton/type-data caches are protected by locks where
-    they are populated, except that lookups do not take the lock — so a reader
-    racing a first-time writer is unsynchronized. The bounded `LRU` character
+    The small `Dict` singleton/type-data caches are read and populated under a
+    lock. The bounded `LRU` character
     caches are internally locked by LRUCache.jl, so concurrent cache-populating
     calls such as [`dominant_character`](@ref) or [`tensor_product`](@ref)
     cannot corrupt them; at worst two threads compute the same uncached entry

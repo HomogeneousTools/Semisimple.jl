@@ -176,6 +176,7 @@ function Base.:(==)(a::RootSystem{DT,R}, b::RootSystem{DT,R}) where {DT,R}
          a.refl == b.refl &&
          a.highest_coroot_idx == b.highest_coroot_idx
 end
+Base.hash(::RootSystem{DT}, h::UInt) where {DT} = hash(DT, h)
 
 """
     RootSystem(::Type{DT}) -> RootSystem{DT,R}
@@ -420,7 +421,7 @@ julia> simple_root(RootSystem(TypeA{2}), 1)
 ```
 """
 function simple_root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
-  @boundscheck 1 <= i <= R || throw(BoundsError("simple root index $i out of range"))
+  1 <= i <= R || throw(BoundsError(RS, i))
   return RootSpaceElem{DT,R}(RS.positive_roots_list[i])
 end
 
@@ -547,7 +548,7 @@ function root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
   elseif np < i <= 2 * np
     return negative_root(RS, i - np)
   else
-    throw(BoundsError("root index $i out of range"))
+    throw(BoundsError(RS, i))
   end
 end
 
@@ -979,12 +980,18 @@ false
 ```
 """
 function is_positive_root(RS::RootSystem{DT,R}, v::RootSpaceElem{DT,R}) where {DT,R}
-  s = _typedict_get(_positive_roots_set_cache, DT)
-  if s === nothing
-    s = Set{SVector{R,Int}}(RS.positive_roots_list)
-    _typedict_set!(_positive_roots_set_cache, DT, s)
+  lock(_root_system_lock)
+  s = try
+    cached = _typedict_get(_positive_roots_set_cache, DT)
+    if cached === nothing
+      cached = Set{SVector{R,Int}}(RS.positive_roots_list)
+      _typedict_set!(_positive_roots_set_cache, DT, cached)
+    end
+    cached::Set{SVector{R,Int}}
+  finally
+    unlock(_root_system_lock)
   end
-  return v.vec in (s::Set{SVector{R,Int}})
+  return v.vec in s
 end
 
 # ─── Inner product on root space ─────────────────────────────────────────────

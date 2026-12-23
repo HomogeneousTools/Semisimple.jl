@@ -146,6 +146,10 @@ function Base.show(io::IO, x::WeylGroupElem)
   end
 end
 
+Base.broadcastable(
+  x::Union{WeightLatticeElem,RootSpaceElem,WeylGroupElem,RootSystem,WeylGroup}
+) = Ref(x)
+
 # ─── Construction ────────────────────────────────────────────────────────────
 
 """

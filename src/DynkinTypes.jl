@@ -9,6 +9,8 @@ export n_components, component_type, component_ranks, component_offsets
 export dynkin_diagram, DynkinDiagram
 export parse_dynkin_type
 
+import LinearAlgebra: rank
+
 """
     DynkinType
 
@@ -63,7 +65,7 @@ struct TypeA{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeA(n::Integer) = TypeA{n}()
+TypeA(n::Integer) = TypeA{Int(n)}()
 
 """
     TypeB{N} <: SimpleDynkinType
@@ -87,7 +89,7 @@ struct TypeB{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeB(n::Integer) = TypeB{n}()
+TypeB(n::Integer) = TypeB{Int(n)}()
 
 """
     TypeC{N} <: SimpleDynkinType
@@ -111,7 +113,7 @@ struct TypeC{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeC(n::Integer) = TypeC{n}()
+TypeC(n::Integer) = TypeC{Int(n)}()
 
 """
     TypeD{N} <: SimpleDynkinType
@@ -135,7 +137,7 @@ struct TypeD{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeD(n::Integer) = TypeD{n}()
+TypeD(n::Integer) = TypeD{Int(n)}()
 
 # ─── Exceptional types ──────────────────────────────────────────────────────
 
@@ -159,7 +161,7 @@ struct TypeE{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeE(n::Integer) = TypeE{n}()
+TypeE(n::Integer) = TypeE{Int(n)}()
 
 """
     TypeF4 <: SimpleDynkinType
@@ -338,8 +340,6 @@ function parse_dynkin_type(s::AbstractString)
   factors = DataType[]
   for part in split(stripped, r"[x×]")
     factor = strip(part)
-    isempty(factor) && continue
-
     m = match(r"^([A-Ga-g])(\d+)$", factor)
     m === nothing && throw(
       ArgumentError(
@@ -354,7 +354,6 @@ function parse_dynkin_type(s::AbstractString)
     )
   end
 
-  isempty(factors) && throw(ArgumentError("no Dynkin type factors found in \"$s\""))
   return _combine_dynkin_factors(factors)
 end
 
