@@ -58,7 +58,7 @@ println("Tensor cache: ", info.tensor.length, " entries")
 
 ### Clearing caches
 
-Use [`clear_caches!`](@ref) (or its alias [`clear_all_caches!`](@ref)) to
+Use [`clear_caches!`](@ref) to
 empty every cache at once:
 
 ```julia
@@ -333,7 +333,6 @@ case.
 ## API reference
 
 ```@docs
-clear_all_caches!
 clear_caches!
 configure_caches!
 cache_info

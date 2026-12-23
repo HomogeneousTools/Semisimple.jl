@@ -466,7 +466,7 @@ keys and multiplicities as values. Multiplicities are stored as `BigInt` because
 the Freudenthal recursion accumulates intermediates that exceed `typemax(Int64)`
 for large representations such as ``\\mathrm{V}(ρ)`` of E₈.
 
-Results are cached per highest weight; clear with [`clear_all_caches!`](@ref).
+Results are cached per highest weight; clear with [`clear_caches!`](@ref).
 
 **Expanding the dominant character:**
 - Use [`freudenthal_formula`](@ref) to expand the dominant character into

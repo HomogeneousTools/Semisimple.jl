@@ -66,21 +66,7 @@ include("CacheConfig.jl")
 
 # ─── Cache management ───────────────────────────────────────────────────────
 
-"""
-    clear_all_caches!()
-
-Clear all internal caches used by Semisimple.jl.  Alias for `clear_caches!`.
-
-# Examples
-```jldoctest
-julia> using Semisimple
-
-julia> clear_all_caches!()
-```
-"""
-clear_all_caches!() = clear_caches!()
-
-export clear_all_caches!, clear_caches!, configure_caches!, cache_info
+export clear_caches!, configure_caches!, cache_info
 
 # ─── Compact display ─────────────────────────────────────────────────────────
 

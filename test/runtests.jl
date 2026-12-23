@@ -1458,7 +1458,7 @@ end
 
     # Caching: repeated calls should reuse the cached value without relying
     # on Dict object identity.
-    clear_all_caches!()
+    clear_caches!()
     info0 = cache_info()
     λ = fundamental_weight(TypeA(3), 1)
     dc1 = dominant_character(λ)
