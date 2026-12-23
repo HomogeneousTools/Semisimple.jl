@@ -3,7 +3,7 @@ using Semisimple
 using Aqua
 import Semisimple: _borel_weil_bott  # no longer publicly exported; tested here via explicit import
 using StaticArrays
-using LinearAlgebra: det
+using LinearAlgebra: LinearAlgebra, det
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Dynkin types
@@ -19,6 +19,7 @@ using LinearAlgebra: det
   @test rank(TypeE{8}) == 8
   @test rank(TypeF4) == 4
   @test rank(TypeG2) == 2
+  @test rank === LinearAlgebra.rank  # so that using both packages is not ambiguous
   @test TypeB{3}() isa TypeB{3}
   @test TypeC{3}() isa TypeC{3}
   @test TypeD{4}() isa TypeD{4}
@@ -76,6 +77,16 @@ end
     @test info.tensor.maxsize == 2000
     @test info.symmetric_power.maxsize == 3000
     @test info.exterior_power.maxsize == 4000
+
+    # Unspecified settings keep their values, and any real number is a fraction
+    @test configure_caches!(; tensor_frac=1) === nothing
+    @test cache_info().tensor.maxsize == 10_000
+    @test cache_info().dominant_character.maxsize == 1000
+    @test configure_caches!(; budget=20_000) === nothing
+    @test cache_info().tensor.maxsize == 20_000
+    @test cache_info().exterior_power.maxsize == 8000
+    Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
+    @test cache_info().tensor.maxsize > 2000
   end
 
   @testset "Dynkin type wrappers" begin
@@ -84,6 +95,8 @@ end
     diag = dynkin_diagram(TypeA{2})
 
     @test TypeB(3) isa TypeB{3}
+    @test TypeA(Int32(3)) === TypeA{3}()
+    @test TypeE(big(6)) === TypeE{6}()
     @test Semisimple.is_valid_dynkin_type(TypeF4)
     @test Semisimple.is_valid_dynkin_type(TypeG2)
     @test Semisimple._invalid_dynkin_type_message(TypeF4) == "TypeF4 is valid"
@@ -132,8 +145,10 @@ end
     α2 = simple_root(RS, 2)
 
     @test Semisimple._make_root_system_runtime(TypeA{17}) == RootSystem(TypeA{17})
+    @test hash(Semisimple._make_root_system_runtime(TypeA{2})) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
+    @test_throws DimensionMismatch RootSpaceElem(TypeA{2}, [1, 1, 1])
     @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
     @test α1 * 2 == RootSpaceElem(TypeA{2}, [2, 0])
     @test hash(α1, UInt(0)) == hash(simple_root(RS, 1), UInt(0))
@@ -144,7 +159,8 @@ end
     @test roots(RS) == vcat(positive_roots(RS), negative_roots(RS))
     @test root(RS, 1) == positive_root(RS, 1)
     @test root(RS, 4) == negative_root(RS, 1)
-    @test_throws BoundsError root(RS, 7)
+    @test_throws BoundsError(RS, 7) root(RS, 7)
+    @test_throws BoundsError(RS, 3) simple_root(RS, 3)
     @test simple_coroots(RS) == simple_roots(RS)
     @test positive_coroots(RS)[1:2] == simple_coroots(RS)
     @test Base.invokelatest(coxeter_coefficients, TypeC{3}) == SVector(2, 2, 1)
@@ -159,10 +175,28 @@ end
     RS = RootSystem(TypeA{2})
     ω1 = fundamental_weight(TypeA{2}, 1)
 
+    @test fundamental_weights(TypeA{2}) .+ ω1 ==
+      [2 * ω1, ω1 + fundamental_weight(TypeA{2}, 2)]
+    @test all(is_root.(RS, roots(RS)))
+    @test ω1 .* gens(weyl_group(TypeA{2})) == [reflect(ω1, 1), ω1]
     @test ω1 * 2 == 2 * ω1
     @test zero(ω1) == WeightLatticeElem(TypeA{2}, [0, 0])
     @test fundamental_weights(TypeA{2}) == [fundamental_weight(TypeA{2}, i) for i in 1:2]
+    @test_throws ArgumentError fundamental_weight(TypeA{2}, 0)
+    @test_throws ArgumentError fundamental_weight(TypeA{2}, 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
+    for DT in (
+      TypeA{4}, TypeB{3}, TypeC{4}, TypeD{5}, TypeE{7}, TypeF4, TypeG2, TypeB{17},
+      ProductDynkinType{Tuple{TypeA{2},TypeG2}},
+    )
+      R = rank(DT)
+      v = WeightLatticeElem(DT, [(-1)^i * i for i in 1:R])
+      w = WeightLatticeElem(DT, [i % 3 - 1 for i in 1:R])
+      Cinv = cartan_matrix_inverse(DT)
+      @test dot(v, w) == (Cinv * v.vec)' * cartan_bilinear_form(DT) * (Cinv * w.vec)
+      @test dot(v, w) isa Rational{Int}
+    end
+    @test_throws OverflowError dot(typemax(Int) ÷ 2 * ω1, 3 * ω1)
   end
 
   @testset "Character convenience methods" begin
@@ -180,6 +214,7 @@ end
     @test first.(sum_pairs) == [ω1, ω2]
     @test last.(sum_pairs) == [1, 1]
     @test sum_pairs == [ω1 => 1, ω2 => 1]
+    @test collect(V) isa Vector{Pair{typeof(ω1),Int}}
     @test sprint(show, WeylCharacter(TypeA{2})) == "0"
     @test sprint(show, V) == "A2(1, 0)"
     @test sprint(show, -V) == "-A2(1, 0)"
@@ -195,6 +230,49 @@ end
     @test V^1 == V
     @test V^2 == tensor_product(ω1, ω1)
     @test weight_multiplicity(ω1 + ω2, z) == 2
+  end
+
+  @testset "Mutating a result leaves the caches alone" begin
+    for DT in (TypeA{3}, TypeB{3})
+      λ = fundamental_weight(DT, 1)
+      V = WeylCharacter(λ)
+      W = V + WeylCharacter(zero(λ))
+      for f in (
+        () -> tensor_product(λ, λ), () -> Sym(2, λ), () -> ⋀(2, λ), () -> Sym(2, W),
+        () -> ⋀(2, W),
+      )
+        clear_caches!()
+        expected = copy(f())  # computed
+        add!(f(), V)          # cached
+        @test f() == expected
+        clear_caches!()
+        add!(f(), V)
+        @test f() == expected
+      end
+
+      expected = dominant_character(λ)
+      empty!(dominant_character(λ))
+      @test dominant_character(λ) == expected
+
+      w0 = longest_element(weyl_group(DT))
+      len = length(w0)
+      empty!(word(w0))
+      @test length(longest_element(weyl_group(DT))) == len
+
+      for U in (V^1, Sym(1, V), ⋀(1, V))
+        add!(U, V)
+        @test V == WeylCharacter(λ)
+      end
+
+      # A character used as a cache key must not change afterwards either
+      clear_caches!()
+      U = copy(W)
+      Sym(2, U)
+      ⋀(2, U)
+      add!(U, V)
+      @test haskey(Semisimple._symmetric_power_cache, (DT, W, 2))
+      @test haskey(Semisimple._exterior_power_cache, (DT, W, 2))
+    end
   end
 
   @testset "Weyl group convenience methods" begin
@@ -256,6 +334,9 @@ end
   @test dynkin_diagram(TypeA{1}) == "○\n1"
   @test dynkin_diagram(TypeA{3}) == "○───○───○\n1   2   3"
   @test dynkin_diagram(TypeA{5}) == "○───○───○───○───○\n1   2   3   4   5"
+  # Two-digit labels stay below their node
+  nodes, labels = split(string(dynkin_diagram(TypeA{12})), '\n')
+  @test findall(==('○'), collect(nodes)) == [first(m) for m in findall(r"\d+", labels)]
 
   # B-type: double bond with arrow pointing right (to short root)
   @test dynkin_diagram(TypeB{2}) == "○═>═○\n1   2"
@@ -469,7 +550,16 @@ end
   @test dc_G2 == [1, 2]  # G2 self-dual; highest short root of G2∨ has coefficients [1,2]
 
   dc_F4 = dual_coxeter_coefficients(TypeF4)
-  @test dc_F4 == [1, 2, 3, 2]  # F4 self-dual; highest short root coefficients [1,2,3,2]
+  @test dc_F4 == [2, 3, 2, 1]  # F4∨ is F4 with the nodes reversed
+
+  # They are the coefficients of the coroot of the highest root
+  for DT in (
+    TypeA{4}, TypeB{2}, TypeB{4}, TypeC{2}, TypeC{4}, TypeD{5}, TypeE{6}, TypeE{7},
+    TypeE{8}, TypeF4, TypeG2,
+  )
+    @test dual_coxeter_coefficients(DT) ==
+      coefficients(last(positive_coroots(RootSystem(DT))))
+  end
 
   # Coxeter number: h = 1 + ∑ cᵢ
   h_A1 = coxeter_number(TypeA{1})
@@ -513,7 +603,7 @@ end
   @test h_star_G2 == 4  # 1 + 1 + 2 = 4
 
   h_star_F4 = dual_coxeter_number(TypeF4)
-  @test h_star_F4 == 9  # 1 + 1+2+3+2 = 9
+  @test h_star_F4 == 9  # 1 + 2+3+2+1 = 9
 
   # Degrees of fundamental invariants
   deg_A2 = degrees_fundamental_invariants(TypeA{2})
@@ -629,6 +719,17 @@ end
   @test reflect(ω1, highest_root(RS)) == -ω2
   @test_throws ArgumentError reflect(w, RootSpaceElem(DT, [2, 0]))
 
+  # Pairing with coroots: ⟨α∨, λ⟩ = 2(α, λ)/(α, α)
+  for T in (TypeA{3}, TypeB{3}, TypeC{3}, TypeD{4}, TypeF4, TypeG2,
+    ProductDynkinType{Tuple{TypeA{1},TypeB{2}}})
+    RS_T = RootSystem(T)
+    λ = WeightLatticeElem(T, ntuple(i -> 2i - 3, rank(T)))
+    for (α, c) in zip(positive_roots(RS_T), positive_coroots(RS_T))
+      @test coroot_pairing(λ, c) == 2 * dot(α, λ) // dot(α, α)
+      @test coroot_pairing(α, c) == 2
+    end
+  end
+
   # Conjugation to dominant chamber
   w_neg = WeightLatticeElem(DT, [-1, 2])
   w_dom = conjugate_dominant_weight(w_neg)
@@ -715,6 +816,9 @@ end
     RS = root_system(W)
     s = gens(W)
     @test word(W([2, 1]; normalize=false)) == UInt8[2, 1]
+    for word_in in ([5], [1, 5], [1, 0], [300]), normalize in (true, false)
+      @test_throws ArgumentError W(word_in; normalize)
+    end
 
     # Simple reflections are involutions
     @test s[1] * s[1] == one(W)
@@ -819,6 +923,12 @@ end
     @test !bruhat_leq(s1, s2)
     @test !bruhat_leq(s2, s1)
     @test !bruhat_leq(w0, s1)
+
+    # Elements made before and after clearing the caches still work together
+    clear_caches!()
+    t1 = gen(weyl_group(TypeA{2}), 1)
+    @test isone(s1 * t1)
+    @test bruhat_leq(s2, t1 * s2)
 
     # Reflexive and transitive sanity checks
     elems = [e, s1, s2, s1 * s2, s2 * s1, w0]
@@ -1334,6 +1444,19 @@ end
 #  Characters — Freudenthal, tensor products, exterior / symmetric powers
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Characters" begin
+  @testset "Dual weights are -w₀(λ)" begin
+    for DT in (
+      TypeA{1}, TypeA{2}, TypeA{5}, TypeB{2}, TypeB{3}, TypeC{3}, TypeC{4}, TypeD{3},
+      TypeD{4}, TypeD{5}, TypeD{6}, TypeD{7}, TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2,
+      TypeA{17}, ProductDynkinType{Tuple{TypeA{3},TypeB{2},TypeE{6}}},
+      ProductDynkinType{Tuple{TypeD{5},TypeA{2}}},
+    )
+      w0 = longest_element(weyl_group(DT))
+      λ = WeightLatticeElem(DT, collect(1:rank(DT)))
+      @test dual(λ) == -(λ * w0)
+      @test dual(dual(λ)) == λ
+    end
+  end
 
   # ─── WeylCharacter basics ─────────────────────────────────────
   @testset "WeylCharacter basics" begin
@@ -1395,6 +1518,22 @@ end
     # addmul! returns the modified object
     V7 = WeylCharacter(ω1)
     @test addmul!(V7, WeylCharacter(ω2), 2) === V7
+  end
+
+  @testset "Coefficient overflow throws" begin
+    V = WeylCharacter(fundamental_weight(TypeA{1}, 1))
+    @test degree(V^60) == big(2)^60
+    @test_throws OverflowError V^80
+    @test_throws OverflowError (2^40 * V) * (2^40 * V)
+
+    M = typemax(Int) * V
+    @test M - M == WeylCharacter(TypeA{1})
+    @test_throws OverflowError M + V
+    @test_throws OverflowError -M - 2V
+    @test_throws OverflowError 2M
+    @test_throws OverflowError -(-M - V)
+    @test_throws OverflowError add!(1 * M, V)
+    @test_throws OverflowError addmul!(1 * V, M, 2)
   end
 
   # ─── Dominant character ─────────────────────────────────────────
@@ -2213,6 +2352,10 @@ end
     # Zero weight has index 0
     @test dynkin_index(zero(WeightLatticeElem{TypeA{2},2})) == 0
 
+    # A product type has one index per factor, not a single one
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    @test_throws ArgumentError dynkin_index(fundamental_weight(PT, 1))
+
     # Index additivity for tensor products: ℓ(V⊗W) = ℓ(V)dim(W) + dim(V)ℓ(W)
     ω1 = fundamental_weight(TypeA{3}, 1)
     ω2 = fundamental_weight(TypeA{3}, 2)
@@ -2238,6 +2381,14 @@ end
     @test casimir_eigenvalue(ω3_b3) ==
       2 * dot(ω3_b3, ω3_b3 + 2 * ρ_b3) // dot(θ_b3_w, θ_b3_w)
     @test casimir_eigenvalue(ω3_b3) == 21//4
+
+    # Product types are normalized on each factor separately
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+    @test casimir_eigenvalue(fundamental_weight(PT, 1)) == casimir_eigenvalue(ω1)
+    @test casimir_eigenvalue(fundamental_weight(PT, 5)) == casimir_eigenvalue(ω3_b3)
+    @test casimir_eigenvalue(fundamental_weight(PT, 1) + fundamental_weight(PT, 5)) ==
+      casimir_eigenvalue(ω1) + casimir_eigenvalue(ω3_b3)
+    @test_throws ArgumentError casimir_eigenvalue(-fundamental_weight(PT, 5))
 
     # C2(0) = 0
     z = zero(WeightLatticeElem{TypeA{2},2})
@@ -2409,8 +2560,7 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Aqua" begin
   # ambiguities=false: @generated functions can trigger false positives
-  # stale_deps=false: Aqua flags itself as stale when run via include() rather than Pkg.test()
-  Aqua.test_all(Semisimple; ambiguities=false, stale_deps=false)
+  Aqua.test_all(Semisimple; ambiguities=false)
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2845,6 +2995,8 @@ end
     @test_throws ArgumentError parse_dynkin_type("3A")
     @test_throws ArgumentError parse_dynkin_type("Z9")
     @test_throws ArgumentError parse_dynkin_type("xx")
+    @test_throws ArgumentError parse_dynkin_type("A3x")
+    @test_throws ArgumentError parse_dynkin_type("A2xxB3")
   end
 
   @testset "rank bounds agree with the type system" begin
