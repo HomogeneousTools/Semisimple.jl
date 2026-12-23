@@ -152,7 +152,7 @@ regression tracking.
 - [BenchmarkTools.jl](https://github.com/JuliaCI/BenchmarkTools.jl) — benchmarking (test/benchmark only)
 - [Documenter.jl](https://github.com/JuliaDocs/Documenter.jl) — documentation and doctests (docs only)
 
-Julia ≥ 1.9 required.
+Julia ≥ 1.10 required.
 
 ## License
 
