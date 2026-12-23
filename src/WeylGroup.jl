@@ -106,6 +106,7 @@ struct WeylGroupElem{DT<:DynkinType,R}
 end
 
 Base.parent(x::WeylGroupElem) = x.parent
+Base.copy(x::WeylGroupElem{DT,R}) where {DT,R} = WeylGroupElem{DT,R}(x.parent, copy(x.word))
 
 """
     word(x::WeylGroupElem) -> Vector{UInt8}
@@ -145,13 +146,18 @@ function Base.show(io::IO, x::WeylGroupElem)
   end
 end
 
+Base.broadcastable(
+  x::Union{WeightLatticeElem,RootSpaceElem,WeylGroupElem,RootSystem,WeylGroup}
+) = Ref(x)
+
 # ─── Construction ────────────────────────────────────────────────────────────
 
 """
     (W::WeylGroup{DT,R})(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
 
 Construct a Weyl group element from a word in simple reflections.
-If `normalize=true`, reduces the word to short-lex normal form.
+If `normalize=true`, reduces the word to short-lex normal form. With
+`normalize=false` the word is used as is, so it must already be in that form.
 
 # Examples
 ```jldoctest
@@ -164,6 +170,9 @@ id
 ```
 """
 function (W::WeylGroup{DT,R})(word_in::Vector{<:Integer}; normalize::Bool=true) where {DT,R}
+  for s in word_in
+    1 <= s <= R || throw(ArgumentError("Generator index $s out of range 1:$R"))
+  end
   if !normalize
     return WeylGroupElem{DT,R}(W, UInt8.(word_in))
   end
@@ -286,8 +295,6 @@ end
 # ─── Group operations ───────────────────────────────────────────────────────
 
 function Base.:*(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot multiply elements from different Weyl groups"))
   result = WeylGroupElem{DT,R}(parent(x), copy(x.word))
   for s in y.word
     rmul!(result, s)
@@ -391,7 +398,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
   lock(_longest_element_lock)
   try
     cached = _typedict_get(_longest_element_cache, DT)
-    cached === nothing || return cached::WeylGroupElem{DT,R}
+    cached === nothing || return copy(cached::WeylGroupElem{DT,R})
     w0 = one(W)
     wt = MVector{R,Int}(ntuple(j -> 1, R))
     C = cartan_matrix(DT)
@@ -410,7 +417,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
       end
       found || break
     end
-    _typedict_set!(_longest_element_cache, DT, w0)
+    _typedict_set!(_longest_element_cache, DT, copy(w0))
     return w0
   finally
     unlock(_longest_element_lock)
@@ -482,9 +489,6 @@ true
 ```
 """
 function bruhat_leq(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot compare elements from different Weyl groups"))
-
   lx = length(x)
   ly = length(y)
   lx > ly && return false
@@ -503,8 +507,11 @@ end
 """
     bruhat_descendants(w::WeylGroupElem) -> Vector{WeylGroupElem}
 
-Return the immediate Bruhat descendants obtained by right-multiplying by
-simple reflections in the right descent set.
+Return the elements ``ws_i`` for `i` in the right descent set of `w`.
+
+These are the elements covered by `w` in the right *weak* order. Each is also covered by
+`w` in the Bruhat order, but in general that has more covers: ``s_1s_2`` covers both
+``s_1`` and ``s_2``, and only the first is returned.
 
 # Examples
 ```jldoctest
@@ -667,11 +674,11 @@ end
 # ─── Dominant weights ────────────────────────────────────────────────────────
 
 # Rank-level core of `dominant_weights`, compiled once per rank R and shared
-# by all families.  Returns the dominant weights as coordinate vectors, sorted
-# by decreasing level (the first entry is `λ` itself).
+# by all families.  Returns the dominant weights as pairs `μ => λ - μ`, with `μ`
+# in fundamental weight and `λ - μ` in simple root coordinates, sorted by
+# decreasing level (the first entry is `λ` itself).
 Base.@constprop :none function _dominant_weights_kernel(
-  λ::SVector{R,Int}, C::SMatrix{R,R,Int}, Cinv::SMatrix{R,R,Rational{Int}},
-  pos_roots::Vector{SVector{R,Int}},
+  λ::SVector{R,Int}, C::SMatrix{R,R,Int}, pos_roots::Vector{SVector{R,Int}}
 ) where {R}
   # Positive roots in weight coords: column j of C = weight coords of αⱼ
   # For root v = Σ vᵢ αᵢ: weight coord j = Σᵢ C[j,i] vᵢ = (Cv)ⱼ
@@ -682,33 +689,19 @@ Base.@constprop :none function _dominant_weights_kernel(
     pos_roots_w[k] = SVector{R,Int}(ntuple(j -> sum(C[j, i] * α_root[i] for i in 1:R), R))
   end
 
-  result = Set{SVector{R,Int}}([λ])
-  todo = [λ]
-
-  while !isempty(todo)
-    new_todo = SVector{R,Int}[]
-    for w in todo
-      for α_w in pos_roots_w
-        w_sub = w - α_w
-        if all(>=(0), w_sub) && w_sub ∉ result
-          push!(result, w_sub)
-          push!(new_todo, w_sub)
-        end
+  seen = Set{SVector{R,Int}}([λ])
+  weights = [λ => zero(SVector{R,Int})]
+  for (w, depth) in weights   # grows while we iterate over it
+    for k in 1:n_pos
+      w_sub = w - pos_roots_w[k]
+      if all(>=(0), w_sub) && w_sub ∉ seen
+        push!(seen, w_sub)
+        push!(weights, w_sub => depth + pos_roots[k])
       end
     end
-    todo = new_todo
   end
 
-  # Compute level vector: transforms ω-coords to root height.
-  # Level of μ below hw = dot(level_vec, hw - μ) / det(C)
-  # For sorting we just use dot(level_vec, μ) (higher = closer to hw).
-  level_vec = SVector{R,Rational{Int}}(
-    ntuple(j -> sum(Cinv[i, j] for i in 1:R), R)
-  )
-
-  weights = collect(result)
-  sort!(weights; by=w -> -sum(w[i] * level_vec[i] for i in 1:R))
-  return weights
+  return sort!(weights; by=p -> sum(last(p)))
 end
 
 """
@@ -733,10 +726,8 @@ julia> length(dominant_weights(λ))
 function dominant_weights(::Type{DT}, hw::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
   is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
   RS = RootSystem(DT)
-  vecs = _dominant_weights_kernel(
-    hw.vec, cartan_matrix(DT), cartan_matrix_inverse(DT), RS.positive_roots_list
-  )
-  return [WeightLatticeElem{DT,R}(v) for v in vecs]
+  weights = _dominant_weights_kernel(hw.vec, cartan_matrix(DT), RS.positive_roots_list)
+  return [WeightLatticeElem{DT,R}(v) for (v, _) in weights]
 end
 
 function dominant_weights(hw::WeightLatticeElem{DT,R}) where {DT,R}

@@ -50,8 +50,7 @@ function RootSpaceElem(::Type{DT}, v::NTuple{R,Int}) where {DT<:DynkinType,R}
 end
 
 function RootSpaceElem(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType}
-  R = rank(DT)
-  return RootSpaceElem(DT, SVector{R,Int}(v...))
+  return RootSpaceElem(DT, SVector{rank(DT),Int}(v))
 end
 
 """
@@ -176,6 +175,10 @@ function Base.:(==)(a::RootSystem{DT,R}, b::RootSystem{DT,R}) where {DT,R}
          a.refl == b.refl &&
          a.highest_coroot_idx == b.highest_coroot_idx
 end
+Base.hash(::RootSystem{DT}, h::UInt) where {DT} = hash(DT, h)
+
+const _root_system_cache = Dict{Type,Any}()
+const _root_system_lock = ReentrantLock()
 
 """
     RootSystem(::Type{DT}) -> RootSystem{DT,R}
@@ -192,9 +195,6 @@ julia> RootSystem(TypeA{2}) === RootSystem(TypeA{2})
 true
 ```
 """
-const _root_system_cache = Dict{Type,Any}()
-const _root_system_lock = ReentrantLock()
-
 function RootSystem(::Type{DT}) where {DT<:DynkinType}
   check_dynkin_type(DT)
   R = rank(DT)
@@ -420,7 +420,7 @@ julia> simple_root(RootSystem(TypeA{2}), 1)
 ```
 """
 function simple_root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
-  @boundscheck 1 <= i <= R || throw(BoundsError("simple root index $i out of range"))
+  1 <= i <= R || throw(BoundsError(RS, i))
   return RootSpaceElem{DT,R}(RS.positive_roots_list[i])
 end
 
@@ -547,7 +547,7 @@ function root(RS::RootSystem{DT,R}, i::Integer) where {DT,R}
   elseif np < i <= 2 * np
     return negative_root(RS, i - np)
   else
-    throw(BoundsError("root index $i out of range"))
+    throw(BoundsError(RS, i))
   end
 end
 
@@ -783,8 +783,9 @@ dual_coxeter_coefficients(::Type{TypeD{N}}) where {N} =
 dual_coxeter_coefficients(::Type{TypeE{6}}) = coxeter_coefficients(TypeE{6})
 dual_coxeter_coefficients(::Type{TypeE{7}}) = coxeter_coefficients(TypeE{7})
 dual_coxeter_coefficients(::Type{TypeE{8}}) = coxeter_coefficients(TypeE{8})
-# Dual of F₄ is F₄; highest short root of F₄ = α₁+2α₂+3α₃+2α₄, coefficients [1,2,3,2]
-dual_coxeter_coefficients(::Type{TypeF4}) = SVector{4,Int}((1, 2, 3, 2))
+# Dual of F₄ is F₄ with the nodes reversed; highest short root α₁+2α₂+3α₃+2α₄ of F₄
+# becomes 2α₁∨+3α₂∨+2α₃∨+α₄∨, coefficients [2,3,2,1]
+dual_coxeter_coefficients(::Type{TypeF4}) = SVector{4,Int}((2, 3, 2, 1))
 # Dual of G₂ is G₂; highest short root of G₂∨ in coroot basis, coefficients [1,2]
 dual_coxeter_coefficients(::Type{TypeG2}) = SVector{2,Int}((1, 2))
 
@@ -837,8 +838,12 @@ coxeter_number(dt::DynkinType) = coxeter_number(typeof(dt))
     dual_coxeter_number(::Type{DT}) -> Int
     dual_coxeter_number(dt::DT) -> Int
 
-Return the **dual Coxeter number** ``h^\\vee`` of the Dynkin type, which is the Coxeter
-number of the Langlands dual root system.
+Return the **dual Coxeter number** ``h^\\vee = 1 + \\sum_i n_i^\\vee`` of the Dynkin type,
+where the ``n_i^\\vee`` are the [`dual_coxeter_coefficients`](@ref).
+
+This is not the Coxeter number of the Langlands dual root system, which equals ``h``:
+for ``\\mathrm{B}_3`` we have ``h^\\vee = 5``, but ``\\mathrm{B}_3`` and
+``\\mathrm{C}_3`` both have ``h = 6``.
 
 # Examples
 ```jldoctest
@@ -978,12 +983,18 @@ false
 ```
 """
 function is_positive_root(RS::RootSystem{DT,R}, v::RootSpaceElem{DT,R}) where {DT,R}
-  s = _typedict_get(_positive_roots_set_cache, DT)
-  if s === nothing
-    s = Set{SVector{R,Int}}(RS.positive_roots_list)
-    _typedict_set!(_positive_roots_set_cache, DT, s)
+  lock(_root_system_lock)
+  s = try
+    cached = _typedict_get(_positive_roots_set_cache, DT)
+    if cached === nothing
+      cached = Set{SVector{R,Int}}(RS.positive_roots_list)
+      _typedict_set!(_positive_roots_set_cache, DT, cached)
+    end
+    cached::Set{SVector{R,Int}}
+  finally
+    unlock(_root_system_lock)
   end
-  return v.vec in (s::Set{SVector{R,Int}})
+  return v.vec in s
 end
 
 # ─── Inner product on root space ─────────────────────────────────────────────

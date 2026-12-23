@@ -118,6 +118,8 @@ end
 
 # ─── Basic queries ───────────────────────────────────────────────────────────
 
+Base.copy(V::WeylCharacter{DT,R}) where {DT,R} = WeylCharacter{DT,R}(copy(V.terms))
+
 Base.iszero(V::WeylCharacter) = isempty(V.terms)
 
 Base.isone(V::WeylCharacter{DT,R}) where {DT,R} =
@@ -242,6 +244,7 @@ end
 
 Base.iterate(V::WeylCharacter, args...) = iterate(V.terms, args...)
 Base.length(V::WeylCharacter) = length(V.terms)
+Base.eltype(::Type{WeylCharacter{DT,R}}) where {DT,R} = Pair{WeightLatticeElem{DT,R},Int}
 Base.pairs(V::WeylCharacter) = pairs(V.terms)
 Base.keys(V::WeylCharacter) = keys(V.terms)
 Base.values(V::WeylCharacter) = values(V.terms)
@@ -284,38 +287,20 @@ end
 # ─── Arithmetic ──────────────────────────────────────────────────────────────
 
 function Base.:+(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  result = copy(V.terms)
-  for (λ, m) in W.terms
-    new_m = get(result, λ, 0) + m
-    if iszero(new_m)
-      delete!(result, λ)
-    else
-      result[λ] = new_m
-    end
-  end
-  return WeylCharacter{DT,R}(result)
+  return addmul!(WeylCharacter{DT,R}(copy(V.terms)), W, 1)
 end
 
 function Base.:-(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  result = copy(V.terms)
-  for (λ, m) in W.terms
-    new_m = get(result, λ, 0) - m
-    if iszero(new_m)
-      delete!(result, λ)
-    else
-      result[λ] = new_m
-    end
-  end
-  return WeylCharacter{DT,R}(result)
+  return addmul!(WeylCharacter{DT,R}(copy(V.terms)), W, -1)
 end
 
 Base.:-(V::WeylCharacter{DT,R}) where {DT,R} = WeylCharacter{DT,R}(
-  Dict(λ => -m for (λ, m) in V.terms)
+  Dict(λ => Base.checked_neg(m) for (λ, m) in V.terms)
 )
 
 function Base.:*(a::Integer, V::WeylCharacter{DT,R}) where {DT,R}
   iszero(a) && return WeylCharacter(DT)
-  return WeylCharacter{DT,R}(Dict(λ => a * m for (λ, m) in V.terms))
+  return WeylCharacter{DT,R}(Dict(λ => Base.checked_mul(Int(a), m) for (λ, m) in V.terms))
 end
 
 Base.:*(V::WeylCharacter, a::Integer) = a * V
@@ -353,7 +338,7 @@ true
 function Base.:^(V::WeylCharacter{DT,R}, n::Integer) where {DT,R}
   n < 0 && throw(ArgumentError("WeylCharacter power requires n ≥ 0"))
   n == 0 && return WeylCharacter(WeightLatticeElem{DT,R}(zero(SVector{R,Int})))
-  n == 1 && return V
+  n == 1 && return copy(V)
   # Right-to-left sequential multiplication: V * (V * (V * ⋯))
   # This is more efficient for Brauer–Klimyk than repeated squaring,
   # because each intermediate product is tensored with the small factor V.
@@ -387,21 +372,15 @@ true
 ```
 """
 function add!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {DT,R}
-  for (λ, m) in W.terms
-    new_m = get(V.terms, λ, 0) + m
-    if iszero(new_m)
-      delete!(V.terms, λ)
-    else
-      V.terms[λ] = new_m
-    end
-  end
-  return V
+  return addmul!(V, W, 1)
 end
 
 """
     addmul!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}, c::Integer) -> WeylCharacter{DT,R}
 
 Add `c * W` into `V` in-place, modifying `V`. Returns `V`.
+
+Coefficients are `Int`s; an `OverflowError` is thrown if one does not fit.
 
 # Examples
 ```jldoctest
@@ -418,7 +397,7 @@ true
 function addmul!(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}, c::Integer) where {DT,R}
   iszero(c) && return V
   for (λ, m) in W.terms
-    new_m = get(V.terms, λ, 0) + c * m
+    new_m = Base.checked_add(get(V.terms, λ, 0), Base.checked_mul(Int(c), m))
     if iszero(new_m)
       delete!(V.terms, λ)
     else
@@ -472,7 +451,7 @@ function tensor_product(V::WeylCharacter{DT,R}, W::WeylCharacter{DT,R}) where {D
   for (λ, m) in V.terms
     for (μ, n) in W.terms
       t = tensor_product(λ, μ)
-      addmul!(result, t, m * n)
+      addmul!(result, t, Base.checked_mul(m, n))
     end
   end
   return result
@@ -524,7 +503,7 @@ julia> sum(values(mults))  # dim = 8
 ```
 """
 function freudenthal_formula(λ::WeightLatticeElem{DT,R}) where {DT,R}
-  return _expand_dominant_orbits(DT, dominant_character(λ), 1)
+  return _expand_dominant_orbits(DT, _dominant_character(λ), 1)
 end
 
 """
@@ -655,7 +634,10 @@ julia> dc_adj[[0, 0]]   # zero weight multiplicity in adjoint
 2
 ```
 """
-function dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
+dominant_character(λ::WeightLatticeElem) = copy(_dominant_character(λ))
+
+# The cached dictionary itself, which must not be mutated.
+function _dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
   is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
 
   # Check cache first (coordinate-vector key: see note on the cache accessors)
@@ -664,16 +646,20 @@ function dominant_character(λ::WeightLatticeElem{DT,R}) where {DT,R}
   cached !== nothing && return cached
 
   RS = RootSystem(DT)
-  S, B_omega_S = omega_bilinear_form_scaled(DT)
+  # All terms of the Freudenthal sum Σ are nonnegative and
+  # 2Σ = m(μ)·(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·|λ+ρ|², so when that bound fits in
+  # an Int, so does every intermediate of the recursion.
+  λρ = λ + weyl_vector(DT)
+  T = degree(λ) * dot(λρ, λρ) <= typemax(Int) ? Int : BigInt
+
   dom_result = _dominant_character_kernel(
+    T,
     λ.vec,
     cartan_matrix(DT),
-    cartan_matrix_inverse(DT),
+    cartan_symmetrizer(DT),
     RS.positive_roots_list,
     RS.refl,
     _dominant_character_type_data(DT),
-    S,
-    B_omega_S,
     _type_name(DT),
   )
 
@@ -688,48 +674,37 @@ end
 # caller's compile-time-constant Cartan data, which would reintroduce the
 # per-Dynkin-type compilation cost.
 Base.@constprop :none function _dominant_character_kernel(
+  ::Type{T},
   λ_vec::SVector{R,Int},
   C::SMatrix{R,R,Int},
-  Cinv::SMatrix{R,R,Rational{Int}},
+  d::SVector{R,Int},
   pos_roots::Vector{SVector{R,Int}},
   refl::Matrix{UInt},
   type_data::DominantCharacterTypeData{R},
-  S::Int,
-  B_omega_S::SMatrix{R,R,Int},
   type_name::String,
-) where {R}
+) where {T<:Integer,R}
   # ─── Phase 1: compute dominant weights below λ ─────────────────────
-  dom_weights = _dominant_weights_kernel(λ_vec, C, Cinv, pos_roots)
+  dom_weights = _dominant_weights_kernel(λ_vec, C, pos_roots)
 
   # Build dominant-weight → index map for fast lookup
   n_dom = length(dom_weights)
   dom_index = Dict{SVector{R,Int},Int}()
   sizehint!(dom_index, n_dom)
   for i in 1:n_dom
-    dom_index[dom_weights[i]] = i
+    dom_index[first(dom_weights[i])] = i
   end
 
   # Dominant multiplicities array (indexed by dom_index).
-  # BigInt is required because the Freudenthal inner sum Σ and the
-  # resulting multiplicities can exceed typemax(Int64) for large
-  # representations (e.g. V(ρ) of E₈).
-  dom_mults = [BigInt(0) for _ in 1:n_dom]
-  dom_mults[1] = BigInt(1)  # m(λ) = 1
+  # The caller picks T: the inner sum Σ and the resulting multiplicities can
+  # exceed typemax(Int64) for large representations (e.g. V(ρ) of E₈).
+  dom_mults = zeros(T, n_dom)
+  dom_mults[1] = one(T)  # m(λ) = 1
 
   # ─── Precompute root data ──────────────────────────────────────────
   n_pos = length(pos_roots)
   α_w = type_data.α_w
   α_dot_α = type_data.α_dot_α
   dα = type_data.dα
-
-  ρ_vec = SVector{R,Int}(ntuple(_ -> 1, Val(R)))
-
-  # ─── Precompute ‖μ+ρ‖² for each dominant weight ───────────────────
-  λρ_vec = λ_vec + ρ_vec
-  first_term_S = 0
-  for j in 1:R, i in 1:R
-    first_term_S += λρ_vec[i] * B_omega_S[i, j] * λρ_vec[j]
-  end
 
   # Workspace for conjugate_dominant_weight (reusable MVector)
   v_work = MVector{R,Int}(undef)
@@ -741,8 +716,8 @@ Base.@constprop :none function _dominant_character_kernel(
   # dom_weights is sorted by decreasing height, so index 1 = λ.
   # We process indices 2..n_dom (each weight is below λ).
   for idx in 2:n_dom
-    μ_vec = dom_weights[idx]
-    Σ = BigInt(0)
+    μ_vec, depth = dom_weights[idx]   # depth = λ - μ in simple roots
+    Σ = zero(T)
 
     # ── gather_roots: merge W_μ-equivalent roots ──────────────────────
     # When μ_j == 0, the simple reflection s_j stabilises μ.
@@ -827,26 +802,24 @@ Base.@constprop :none function _dominant_character_kernel(
     end
 
     if !iszero(Σ)
-      μρ_vec = μ_vec + ρ_vec
-      second_term_S = 0
-      @inbounds for j in 1:R, i in 1:R
-        second_term_S += μρ_vec[i] * B_omega_S[i, j] * μρ_vec[j]
+      # ‖λ+ρ‖² - ‖μ+ρ‖² = (λ-μ, λ+μ+2ρ), where (α_i, ω_j) = d_i δ_ij
+      denom = 0
+      @inbounds for i in 1:R
+        denom += depth[i] * d[i] * (λ_vec[i] + μ_vec[i] + 2)
       end
-
-      denom_S = first_term_S - second_term_S
-      iszero(denom_S) && throw(
+      iszero(denom) && throw(
         DomainError(
           μ_vec,
           "Freudenthal formula for type $type_name and highest weight $λ_vec has zero denominator at μ=$μ_vec",
         ),
       )
 
-      numerator = 2 * S * Σ
-      mult, rem = divrem(numerator, denom_S)
+      numerator = 2 * Σ
+      mult, rem = divrem(numerator, denom)
       iszero(rem) || throw(
         DomainError(
-          (numerator=numerator, denominator=denom_S),
-          "Freudenthal formula for type $type_name and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom_S",
+          (numerator=numerator, denominator=denom),
+          "Freudenthal formula for type $type_name and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom",
         ),
       )
       dom_mults[idx] = mult
@@ -858,7 +831,7 @@ Base.@constprop :none function _dominant_character_kernel(
   sizehint!(dom_result, n_dom)
   for idx in 1:n_dom
     iszero(dom_mults[idx]) && continue
-    dom_result[dom_weights[idx]] = dom_mults[idx]
+    dom_result[first(dom_weights[idx])] = dom_mults[idx]
   end
 
   return dom_result
@@ -868,8 +841,8 @@ end
     weight_multiplicity(λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}) -> BigInt
 
 Return the multiplicity of weight `μ` in the irreducible representation
-``\\mathrm{V}(λ)``.  This is a convenience wrapper around
-[`freudenthal_formula`](@ref). The return type is `BigInt` because
+``\\mathrm{V}(λ)``, by looking up the dominant weight in the Weyl orbit of `μ` in
+[`dominant_character`](@ref). The return type is `BigInt` because
 multiplicities in large representations (e.g. ``\\mathrm{V}(ρ)`` of E₈) can
 exceed `typemax(Int64)`.
 
@@ -888,7 +861,7 @@ function weight_multiplicity(
 ) where {DT,R}
   # All weights in the same Weyl orbit have the same multiplicity,
   # so we can look up the dominant conjugate in the dominant character.
-  dom_mults = dominant_character(λ)
+  dom_mults = _dominant_character(λ)
   μ_dom = conjugate_dominant_weight(μ)
   return get(dom_mults, μ_dom.vec, BigInt(0))
 end
@@ -1035,21 +1008,29 @@ function _brauer_klimyk_dominant(
 ) where {DT,R}
   is_dominant(μ) || throw(ArgumentError("Weight μ must be dominant"))
 
+  # Every partial sum below is a signed sum over orbit points, hence bounded by
+  # Σ|m|·|W|.  When that fits in an Int, so does everything we accumulate.
+  bound = weyl_order(DT) * sum(m -> abs(BigInt(m)), values(dom_char); init=BigInt(0))
+  T = bound <= typemax(Int) ? Int : BigInt
+  return _brauer_klimyk_accumulate(T, dom_char, μ)
+end
+
+# Accumulates in `T`, which the caller must have checked to be large enough.
+function _brauer_klimyk_accumulate(
+  ::Type{T}, dom_char::Dict{SVector{R,Int},<:Integer}, μ::WeightLatticeElem{DT,R}
+) where {T<:Integer,DT,R}
   C = cartan_matrix(DT)
-  # Accumulate in BigInt: dom_char may now carry BigInt multiplicities, and
-  # the orbit-sum can also exceed Int range. Final per-irreducible totals are
-  # narrowed to Int when wrapped in WeylCharacter below.
-  #
   # The accumulator is keyed by coordinate vectors (not WeightLatticeElem), so
   # the orbit-traversal closure below captures only rank-typed state and the
   # weylloop instantiation is shared by all Dynkin types of rank R.
-  acc = Dict{SVector{R,Int},BigInt}()
+  acc = Dict{SVector{R,Int},T}()
   dr = MVector{R,Int}(undef)      # workspace for dot_reduce
   v_buf = Vector{Int}(undef, R)   # reusable buffer for weylloop input
   μ_vec = μ.vec
 
-  for (λ_dom_vec, m) in dom_char
-    iszero(m) && continue
+  for (λ_dom_vec, mult) in dom_char
+    iszero(mult) && continue
+    m = T(mult)
 
     # Traverse the Weyl orbit of λ_dom, applying dot_reduce(μ + w) inline.
     copyto!(v_buf, λ_dom_vec)
@@ -1084,7 +1065,7 @@ function _brauer_klimyk_dominant(
 
       if ε != 0
         ν = SVector{R,Int}(dr)
-        acc[ν] = get(acc, ν, BigInt(0)) + ε * m
+        acc[ν] = get(acc, ν, zero(T)) + ε * m
       end
     end
   end
@@ -1145,7 +1126,7 @@ function _partition_to_weight(::Type{TypeA{N}}, p::Vector{<:Integer}) where {N}
 end
 
 """
-    _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer) -> Dict{Vector{Int}, Int}
+    _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer, limit=typemax(Int)) -> Union{Dict{Vector{Int}, Int}, Nothing}
 
 Compute all Littlewood–Richardson coefficients ``c^ν_{αβ}`` for partitions
 `α` and `β`, where partitions have at most `n` parts.
@@ -1153,157 +1134,74 @@ Compute all Littlewood–Richardson coefficients ``c^ν_{αβ}`` for partitions
 Returns a dictionary mapping each partition `ν` (as `Vector{Int}`) to the
 LR coefficient ``c^ν_{αβ}``.
 
-The algorithm fills the skew shape ``ν / α`` with content `β` row by row,
-enforcing:
-1. **Semistandard**: entries weakly increase along rows, strictly increase
-   down columns.
-2. **Ballot (lattice word) condition**: reading the filling right-to-left,
-   top-to-bottom, at every prefix the count of `j` ≥ count of `j+1`.
+The algorithm adds the labels `1, 2, …` to the shape `α` one at a time.  The
+boxes with label `j` form a horizontal strip of size ``β_j``, and we choose how
+many of them go in each row, subject to:
+1. **Semistandard**: the strip has no two boxes in the same column.
+2. **Ballot (lattice word) condition**: for every row ``i``, the number of `j` in
+   rows ``1, …, i`` is at most the number of `j - 1` in rows ``1, …, i - 1``.
 
-We enumerate valid fillings recursively row by row, which implicitly
-determines the partition `ν`.
+The cost depends on the number of tableaux and of rows, not on the number of boxes.
+If there are more than `limit` tableaux, it gives up and returns `nothing`.
 """
-function _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer)
-  α = copy(α)
-  β = copy(β)
-
-  # Trim trailing zeros from β
-  while length(β) > 0 && β[end] == 0
-    pop!(β)
-  end
-
-  total = sum(β; init=0)
-  nβ = length(β)
-
-  # Pad α to length n
-  while length(α) < n
-    push!(α, 0)
-  end
-
-  if total == 0 || nβ == 0
-    return Dict{Vector{Int},Int}(copy(α) => 1)
-  end
-
+function _lr_coefficients(
+  α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer, limit::Int=typemax(Int)
+)
+  shape = Int[i <= length(α) ? α[i] : 0 for i in 1:n]
+  content = Int[b for b in β if b > 0]
   result = Dict{Vector{Int},Int}()
-
-  # We enumerate valid fillings of the skew shape ν/α row by row, choosing
-  # labels column-by-column (left to right, weakly increasing). The partition ν
-  # is determined implicitly by where each row stops.
-  #
-  # Ballot condition optimization: within a row, labels are weakly increasing
-  # (left→right), so the reading word (right→left) is weakly decreasing. This
-  # means all (j+1)-labels from a row are read before any j-labels. The ballot
-  # condition can therefore be checked at row boundaries only:
-  #   counts_prev[j] ≥ counts_prev[j+1] + row_count[j+1]  for each j
-  # where counts_prev[j] is the total count of label j from previous rows,
-  # and row_count[j+1] is the number of (j+1)-labels in the current row.
-
-  function enumerate_rows!(
-    result::Dict{Vector{Int},Int},
-    row::Integer,
-    counts::Vector{Int},      # counts[j] = total uses of label j in rows 1..row-1
-    prev_labels::Vector{Int}, # prev_labels[c] = label at column c in row-1 (0 if none)
-    ν_so_far::Vector{Int},    # ν[1..row-1]
-    total_remaining::Integer,
-  )
-    if total_remaining == 0
-      ν = copy(ν_so_far)
-      for i in row:n
-        push!(ν, α[i])
-      end
-      result[ν] = get(result, ν, 0) + 1
-      return nothing
-    end
-
-    if row > n
-      return nothing
-    end
-
-    # Upper bound on ν[row]: at most α[row] + remaining cells, and ≤ ν[row-1]
-    max_ν_row = α[row] + total_remaining
-    if row > 1
-      max_ν_row = min(max_ν_row, ν_so_far[row - 1])
-    end
-
-    function fill_row!(
-      col::Integer,             # current column to fill (1-indexed)
-      min_label::Integer,       # weakly increasing: min label at this column
-      row_counts::Vector{Int},  # row_counts[j] = #j's placed in this row so far
-      remaining::Integer,
-    )
-      # Option 1: stop the row here (ν_row = col - 1)
-      ν_row = col - 1
-      if ν_row >= α[row] && (row == 1 || ν_row <= ν_so_far[row - 1])
-        # Ballot condition: counts[j] ≥ counts[j+1] + row_counts[j+1]
-        ballot_ok = true
-        for j in 1:(nβ - 1)
-          if counts[j] < counts[j + 1] + row_counts[j + 1]
-            ballot_ok = false
-            break
-          end
-        end
-
-        if ballot_ok
-          push!(ν_so_far, ν_row)
-
-          for j in 1:nβ
-            counts[j] += row_counts[j]
-          end
-          old_len = length(prev_labels)
-          while length(prev_labels) < ν_row
-            push!(prev_labels, 0)
-          end
-
-          enumerate_rows!(result, row + 1, counts, prev_labels, ν_so_far, remaining)
-
-          # Restore state
-          for j in 1:nβ
-            counts[j] -= row_counts[j]
-          end
-          while length(prev_labels) > old_len
-            pop!(prev_labels)
-          end
-          pop!(ν_so_far)
-        end
-      end
-
-      (remaining == 0 || col > max_ν_row) && return nothing
-
-      # Column-strict: label must exceed the label above
-      col_min = col <= length(prev_labels) ? prev_labels[col] + 1 : 1
-      effective_min = max(min_label, col_min)
-
-      for j in effective_min:nβ
-        row_counts[j] + counts[j] >= β[j] && continue
-
-        row_counts[j] += 1
-        old_prev = col <= length(prev_labels) ? prev_labels[col] : 0
-        if col <= length(prev_labels)
-          prev_labels[col] = j
-        else
-          while length(prev_labels) < col
-            push!(prev_labels, 0)
-          end
-          prev_labels[col] = j
-        end
-
-        fill_row!(col + 1, j, row_counts, remaining - 1)
-
-        prev_labels[col] = old_prev
-        row_counts[j] -= 1
-      end
-    end
-
-    row_counts = zeros(Int, nβ)
-    fill_row!(α[row] + 1, 1, row_counts, total_remaining)
+  if isempty(content)
+    result[shape] = 1
+  else
+    strips = zeros(Int, n, length(content))
+    left = _lr_place!(result, shape, content, strips, 1, 1, content[1], 0, limit)
+    left < 0 && return nothing
   end
-
-  counts = zeros(Int, nβ)
-  prev_labels = Int[]
-  ν_so_far = Int[]
-  enumerate_rows!(result, 1, counts, prev_labels, ν_so_far, total)
-
   return result
+end
+
+# Choose the number `strips[row, label]` of boxes with this label in this row,
+# and recurse.  `left` boxes with this label remain to be placed, and `above` is
+# the number of boxes with label `label - 1` in the rows before `row - 1`.
+# Returns `limit` minus the number of tableaux found, and stops once it is negative.
+function _lr_place!(
+  result::Dict{Vector{Int},Int}, shape::Vector{Int}, content::Vector{Int},
+  strips::Matrix{Int}, label::Int, row::Int, left::Int, above::Int, limit::Int,
+)
+  n = length(shape)
+  most = left
+  if row > 1
+    # Horizontal strip: stay below the previous row as it was before this label.
+    most = min(most, shape[row - 1] - strips[row - 1, label] - shape[row])
+  end
+  if label > 1
+    row > 1 && (above += strips[row - 1, label - 1])
+    most = min(most, above - (content[label] - left))
+  end
+  # The rows below have room for at most shape[row] - shape[n] boxes.
+  least = max(0, left - (shape[row] - shape[n]))
+
+  for boxes in least:most
+    shape[row] += boxes
+    strips[row, label] = boxes
+    if boxes < left
+      limit = _lr_place!(
+        result, shape, content, strips, label, row + 1, left - boxes, above, limit
+      )
+    elseif label < length(content)
+      limit = _lr_place!(
+        result, shape, content, strips, label + 1, 1, content[label + 1], 0, limit
+      )
+    else
+      ν = copy(shape)
+      result[ν] = get(result, ν, 0) + 1
+      limit -= 1
+    end
+    shape[row] -= boxes
+    strips[row, label] = 0
+    limit < 0 && break
+  end
+  return limit
 end
 
 """
@@ -1339,12 +1237,19 @@ function lr_tensor_product(
 ) where {N}
   is_dominant(λ) || throw(ArgumentError("First weight must be dominant"))
   is_dominant(μ) || throw(ArgumentError("Second weight must be dominant"))
+  return _lr_tensor_product(λ, μ, typemax(Int))::WeylCharacter{TypeA{N},N}
+end
 
+# As `lr_tensor_product`, but `nothing` if there are more than `limit` tableaux.
+function _lr_tensor_product(
+  λ::WeightLatticeElem{TypeA{N},N}, μ::WeightLatticeElem{TypeA{N},N}, limit::Int
+) where {N}
   α = _weight_to_partition(λ)
   β = _weight_to_partition(μ)
 
   # Use N+1 parts for GL(N+1) → SL(N+1) reduction
-  coeffs = _lr_coefficients(α, β, N + 1)
+  coeffs = _lr_coefficients(α, β, N + 1, limit)
+  coeffs === nothing && return nothing
 
   result = Dict{WeightLatticeElem{TypeA{N},N},Int}()
   for (ν, c) in coeffs
@@ -1354,6 +1259,21 @@ function lr_tensor_product(
 
   filter!(p -> !iszero(p.second), result)
   return WeylCharacter{TypeA{N},N}(result)
+end
+
+# The number of tableaux after which `tensor_product` switches to Brauer–Klimyk, whose
+# cost is governed by the number of weights of the smaller representation.  All weights
+# of V(λ) are compositions of |λ| into N + 1 parts, so there are at most
+# binomial(|λ| + N, N) of them.  The constants, and the factor 3^N, are empirical.
+function _lr_limit(
+  λ::WeightLatticeElem{TypeA{N},N}, μ::WeightLatticeElem{TypeA{N},N}
+) where {N}
+  # a representation and its dual have equally many weights
+  boxes = minimum(
+    sum(i * v[i] for i in 1:N) for v in (λ.vec, μ.vec, reverse(λ.vec), reverse(μ.vec))
+  )
+  estimate = 10 * prod((boxes + i) / 3i for i in 1:N)
+  return floor(Int, clamp(estimate, 5_000, 1e18))
 end
 
 export lr_tensor_product
@@ -1416,24 +1336,69 @@ function tensor_product(λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}
   cached = _get_tensor_cache(DT, key)
   cached !== nothing && return cached
 
+  if DT <: ProductDynkinType
+    result = _tensor_product_factorwise(λ, μ)
+    _set_tensor_cache!(key, result)
+    return result
+  end
+
   # Brauer–Klimyk: decompose the smaller rep via Freudenthal (dominant only),
   # then expand orbits on-the-fly in BK. This avoids materializing the
   # full weight system (e.g. 5M weights for E₈).
   if degree(λ) <= degree(μ)
-    result = _brauer_klimyk_dominant(dominant_character(λ), μ)
+    result = _brauer_klimyk_dominant(_dominant_character(λ), μ)
   else
-    result = _brauer_klimyk_dominant(dominant_character(μ), λ)
+    result = _brauer_klimyk_dominant(_dominant_character(μ), λ)
   end
 
   _set_tensor_cache!(key, result)
   return result
 end
 
+# An irreducible representation of a product is an external tensor product, so
+# its tensor products are determined by those for the factors.
+function _tensor_product_factorwise(
+  λ::WeightLatticeElem{DT,R}, μ::WeightLatticeElem{DT,R}
+) where {DT<:ProductDynkinType,R}
+  terms = _factorwise_terms(DT, Vector{Int}(λ.vec), Vector{Int}(μ.vec))
+  result = Dict{WeightLatticeElem{DT,R},Int}()
+  for (ν, m) in terms
+    result[WeightLatticeElem{DT,R}(SVector{R,Int}(ν))] = m
+  end
+  return WeylCharacter{DT,R}(result)
+end
+
+# Compiled once, and not for every product type.
+function _factorwise_terms(@nospecialize(DT::Type), a::Vector{Int}, b::Vector{Int})
+  terms = [Int[] => 1]
+  offset = 0
+  for F in DT.parameters[1].parameters
+    range = (offset + 1):(offset + rank(F)::Int)
+    factor = _coordinate_terms(F, a[range], b[range])::Vector{Pair{Vector{Int},Int}}
+    terms = [
+      vcat(ν, κ) => Base.checked_mul(m, n) for (ν, m) in terms for (κ, n) in factor
+    ]
+    offset = last(range)
+  end
+  return terms
+end
+
+function _coordinate_terms(::Type{F}, a::Vector{Int}, b::Vector{Int}) where {F}
+  V = tensor_product(WeightLatticeElem(F, a), WeightLatticeElem(F, b))
+  terms = Pair{Vector{Int},Int}[]
+  for (λ, m) in V.terms
+    push!(terms, Vector{Int}(λ.vec) => m)
+  end
+  return terms
+end
+
 """
     tensor_product(λ::WeightLatticeElem{TypeA{N},N}, μ::WeightLatticeElem{TypeA{N},N}) -> WeylCharacter{TypeA{N},N}
 
 Specialization for type ``\\mathrm{A}``: uses the Littlewood–Richardson rule
-instead of Brauer–Klimyk, which is typically much faster.
+instead of Brauer–Klimyk, which is typically much faster.  When there turn out to be
+too many tableaux it switches to Brauer–Klimyk; use [`lr_tensor_product`](@ref) to
+avoid this.
 """
 function tensor_product(
   λ::WeightLatticeElem{TypeA{N},N}, μ::WeightLatticeElem{TypeA{N},N}
@@ -1447,7 +1412,11 @@ function tensor_product(
   cached = _get_tensor_cache(TypeA{N}, key)
   cached !== nothing && return cached
 
-  result = lr_tensor_product(λ, μ)
+  result = _lr_tensor_product(λ, μ, _lr_limit(λ, μ))
+  if result === nothing
+    small, large = degree(λ) <= degree(μ) ? (λ, μ) : (μ, λ)
+    result = _brauer_klimyk_dominant(_dominant_character(small), large)
+  end
 
   _set_tensor_cache!(key, result)
   return result
@@ -1479,9 +1448,22 @@ julia> [dual(fundamental_weight(TypeA{3}, i)) for i in 1:3]
 ```
 """
 function dual(λ::WeightLatticeElem{DT,R}) where {DT,R}
-  W = weyl_group(DT)
-  w₀ = longest_element(W)
-  return -(λ * w₀)
+  return WeightLatticeElem{DT,R}(λ.vec[_dual_permutation(DT)])
+end
+
+# `-w₀` permutes the fundamental weights by a diagram automorphism, trivial
+# except in types A, D (odd rank) and E₆.
+_dual_node(::Type{<:SimpleDynkinType}, i::Int) = i
+_dual_node(::Type{TypeA{N}}, i::Int) where {N} = N + 1 - i
+_dual_node(::Type{TypeD{N}}, i::Int) where {N} = isodd(N) && i >= N - 1 ? 2N - 1 - i : i
+_dual_node(::Type{TypeE{6}}, i::Int) = (6, 2, 5, 4, 3, 1)[i]
+
+@generated function _dual_permutation(::Type{DT}) where {DT<:DynkinType}
+  perm = Int[]
+  for T in (DT <: ProductDynkinType ? fieldtypes(DT.parameters[1]) : (DT,))
+    append!(perm, length(perm) .+ [_dual_node(T, i) for i in 1:rank(T)])
+  end
+  return SVector{length(perm),Int}(perm)
 end
 
 """
@@ -1540,7 +1522,7 @@ function adams_operator(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
 
   # Use dominant_character + direct orbit expansion (avoids building
   # the full unscaled weight dict).
-  return _expand_dominant_orbits(DT, dominant_character(λ), k)
+  return _expand_dominant_orbits(DT, _dominant_character(λ), k)
 end
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1569,10 +1551,14 @@ end
 # insertion, eviction closures) compiled once instead of once per Dynkin type;
 # the cache keys themselves are built from coordinate vectors rather than
 # `WeightLatticeElem`s for the same reason.
+#
+# Characters are mutable (`add!`, `addmul!`), so their accessors store and return
+# copies: a caller must not be able to change a cached result.  For the same reason a
+# character used as a key is copied first.
 @inline function _get_tensor_cache(::Type{DT}, @nospecialize(key)) where {DT<:DynkinType}
   cached = get(_tensor_cache, key, nothing)
   cached === nothing && return nothing
-  cached::WeylCharacter{DT,rank(DT)}
+  copy(cached::WeylCharacter{DT,rank(DT)})
 end
 
 @inline function _get_dominant_cache(::Type{DT}, @nospecialize(key)) where {DT<:DynkinType}
@@ -1584,17 +1570,17 @@ end
 @inline function _get_sym_power_cache(::Type{DT}, @nospecialize(key)) where {DT<:DynkinType}
   cached = get(_symmetric_power_cache, key, nothing)
   cached === nothing && return nothing
-  cached::WeylCharacter{DT,rank(DT)}
+  copy(cached::WeylCharacter{DT,rank(DT)})
 end
 
 @inline function _get_ext_power_cache(::Type{DT}, @nospecialize(key)) where {DT<:DynkinType}
   cached = get(_exterior_power_cache, key, nothing)
   cached === nothing && return nothing
-  cached::WeylCharacter{DT,rank(DT)}
+  copy(cached::WeylCharacter{DT,rank(DT)})
 end
 
 function _set_tensor_cache!(@nospecialize(key), @nospecialize(value))
-  _tensor_cache[key] = value
+  _tensor_cache[key] = copy(value)
   return value
 end
 
@@ -1604,12 +1590,12 @@ function _set_dominant_cache!(@nospecialize(key), @nospecialize(value))
 end
 
 function _set_sym_power_cache!(@nospecialize(key), @nospecialize(value))
-  _symmetric_power_cache[key] = value
+  _symmetric_power_cache[key] = copy(value)
   return value
 end
 
 function _set_ext_power_cache!(@nospecialize(key), @nospecialize(value))
-  _exterior_power_cache[key] = value
+  _exterior_power_cache[key] = copy(value)
   return value
 end
 
@@ -1648,34 +1634,48 @@ function symmetric_power(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
   cached = _get_sym_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _symmetric_power_newton_girard(λ, k)
+  lower = WeylCharacter{DT,R}[symmetric_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, 1)
 
   _set_sym_power_cache!(cache_key, result)
   return result
 end
 
-# Generic Newton–Girard: uses Brauer–Klimyk for each Adams ⊗ power term
-function _symmetric_power_newton_girard(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
+# The k-th symmetric (ε = 1) or exterior (ε = -1) power of V by Newton–Girard:
+#   k·Sₖ = Σᵣ εʳ⁻¹ ψʳ(V) ⊗ Sₖ₋ᵣ,   r = 1, …, k
+# `dom_mults` holds the multiplicities of the dominant weights of V, and `lower[r]` is
+# Sₖ₋ᵣ.  Taking these as values means one compiled method per Dynkin type for both kinds
+# of powers, of irreducible and of virtual characters.
+function _newton_girard(
+  dom_mults::Dict{SVector{R,Int},BigInt}, lower::Vector{WeylCharacter{DT,R}}, ε::Int
+) where {DT,R}
+  k = length(lower)
   result = WeylCharacter(DT)
-  # Cache dominant character: all Adams operators for V(λ) use the same weights
-  dom_mults = dominant_character(λ)
-
   adams = Dict{SVector{R,Int},BigInt}()
   sizehint!(adams, length(dom_mults))
   for r in 1:k
+    # ψʳ multiplies every weight by r, so dominant weights stay dominant.
     empty!(adams)
     for (μ, m) in dom_mults
       adams[r * μ] = m
     end
-    prev = symmetric_power(λ, k - r)
-
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, m)
+    c = isodd(r) ? 1 : ε
+    for (μ, m) in lower[r].terms
+      addmul!(result, _brauer_klimyk_dominant(adams, μ), c * m)
     end
   end
-
   _newton_girard_divide!(result, k)
+  return result
+end
+
+# Multiplicities of the dominant weights of a virtual character.
+function _dominant_multiplicities(V::WeylCharacter{DT,R}) where {DT,R}
+  result = Dict{SVector{R,Int},BigInt}()
+  for (λ, m_λ) in V.terms
+    for (μ, m_μ) in _dominant_character(λ)
+      result[μ] = get(result, μ, BigInt(0)) + m_λ * m_μ
+    end
+  end
   return result
 end
 
@@ -1731,53 +1731,16 @@ true
 function symmetric_power(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
   k < 0 && return WeylCharacter(DT)
   k == 0 && return WeylCharacter(WeightLatticeElem{DT,R}(zero(SVector{R,Int})))
-  k == 1 && return V
+  k == 1 && return copy(V)
   is_irreducible(V) && return symmetric_power(highest_weight(V), k)
 
   cache_key = (DT, V, k)
   cached = _get_sym_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _symmetric_power_newton_girard_char(V, k)
-  _set_sym_power_cache!(cache_key, result)
-  return result
-end
-
-# Newton–Girard for a general virtual character V (not just a single irreducible).
-# The dominant part of ψ^r(V) = Σᵢ mᵢ ψ^r(V(λᵢ)) is accumulated inline.
-#
-# Optimisation: pre-aggregate the base dominant character
-#   base_dom[μ] = Σᵢ mᵢ · m_{V(λᵢ)}(μ)
-# so that building adams for each r costs O(|base_dom|) rather than
-# O(|V.terms| × avg_dom_char_size).
-function _symmetric_power_newton_girard_char(
-  V::WeylCharacter{DT,R}, k::Integer
-) where {DT,R}
-  result = WeylCharacter(DT)
-
-  # Build base dominant character once (aggregated over all irreducible components).
-  base_dom = Dict{SVector{R,Int},BigInt}()
-  for (λ, m_λ) in V.terms
-    for (μ_vec, m_μ) in dominant_character(λ)
-      base_dom[μ_vec] = get(base_dom, μ_vec, BigInt(0)) + m_λ * m_μ
-    end
-  end
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(base_dom))
-  for r in 1:k
-    # Scale dominant weights by r: ψ^r scales each weight μ → r·μ.
-    empty!(adams)
-    for (μ_vec, w) in base_dom
-      adams[r * μ_vec] = w
-    end
-    prev = symmetric_power(V, k - r)
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, m)
-    end
-  end
-  _newton_girard_divide!(result, k)
+  lower = WeylCharacter{DT,R}[symmetric_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, 1)
+  _set_sym_power_cache!((DT, copy(V), k), result)
   return result
 end
 
@@ -1817,35 +1780,10 @@ function exterior_power(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
   cached = _get_ext_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _exterior_power_newton_girard(λ, k)
+  lower = WeylCharacter{DT,R}[exterior_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, -1)
 
   _set_ext_power_cache!(cache_key, result)
-  return result
-end
-
-# Generic Newton–Girard: uses Brauer–Klimyk for each Adams ⊗ power term
-function _exterior_power_newton_girard(λ::WeightLatticeElem{DT,R}, k::Integer) where {DT,R}
-  result = WeylCharacter(DT)
-  # Cache dominant character: all Adams operators for V(λ) use the same weights
-  dom_mults = dominant_character(λ)
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(dom_mults))
-  for r in 1:k
-    empty!(adams)
-    for (μ, m) in dom_mults
-      adams[r * μ] = m
-    end
-    prev = exterior_power(λ, k - r)
-
-    sign = iseven(r) ? -1 : 1
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, sign * m)
-    end
-  end
-
-  _newton_girard_divide!(result, k)
   return result
 end
 
@@ -1887,46 +1825,16 @@ true
 function exterior_power(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
   k < 0 && return WeylCharacter(DT)
   k == 0 && return WeylCharacter(WeightLatticeElem{DT,R}(zero(SVector{R,Int})))
-  k == 1 && return V
+  k == 1 && return copy(V)
   is_irreducible(V) && return exterior_power(highest_weight(V), k)
 
   cache_key = (DT, V, k)
   cached = _get_ext_power_cache(DT, cache_key)
   cached !== nothing && return cached
 
-  result = _exterior_power_newton_girard_char(V, k)
-  _set_ext_power_cache!(cache_key, result)
-  return result
-end
-
-# Newton–Girard for a general virtual character V (not just a single irreducible).
-# Mirror of _symmetric_power_newton_girard_char with alternating signs.
-# Same pre-aggregation optimisation: base_dom is computed once before the r-loop.
-function _exterior_power_newton_girard_char(V::WeylCharacter{DT,R}, k::Integer) where {DT,R}
-  result = WeylCharacter(DT)
-
-  base_dom = Dict{SVector{R,Int},BigInt}()
-  for (λ, m_λ) in V.terms
-    for (μ_vec, m_μ) in dominant_character(λ)
-      base_dom[μ_vec] = get(base_dom, μ_vec, BigInt(0)) + m_λ * m_μ
-    end
-  end
-
-  adams = Dict{SVector{R,Int},BigInt}()
-  sizehint!(adams, length(base_dom))
-  for r in 1:k
-    empty!(adams)
-    for (μ_vec, w) in base_dom
-      adams[r * μ_vec] = w
-    end
-    prev = exterior_power(V, k - r)
-    sign = iseven(r) ? -1 : 1
-    for (μ, m) in prev.terms
-      bk = _brauer_klimyk_dominant(adams, μ)
-      addmul!(result, bk, sign * m)
-    end
-  end
-  _newton_girard_divide!(result, k)
+  lower = WeylCharacter{DT,R}[exterior_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, -1)
+  _set_ext_power_cache!((DT, copy(V), k), result)
   return result
 end
 
@@ -2247,7 +2155,7 @@ function plethysm(λ::Vector{<:Integer}, μ::WeightLatticeElem{DT,R}) where {DT,
   n == 1 && return WeylCharacter(μ)
 
   # Precompute Adams operators ψ^i(V) as decomposed characters
-  dom_mults = dominant_character(μ)
+  dom_mults = _dominant_character(μ)
   adams = Vector{Dict{SVector{R,Int},BigInt}}(undef, n)
   for i in 1:n
     adams[i] = Dict{SVector{R,Int},BigInt}(i * ν => m for (ν, m) in dom_mults)
@@ -2336,9 +2244,9 @@ function _tensor_characters(
   for (λ, m_λ) in V.terms
     for (μ, m_μ) in W.terms
       # V(λ) ⊗ V(μ) via Brauer–Klimyk
-      dom_λ = dominant_character(λ)
+      dom_λ = _dominant_character(λ)
       bk = _brauer_klimyk_dominant(dom_λ, μ)
-      addmul!(result, bk, m_λ * m_μ)
+      addmul!(result, bk, Base.checked_mul(m_λ, m_μ))
     end
   end
   filter!(p -> !iszero(p.second), result.terms)
@@ -2439,6 +2347,9 @@ algebra, and the bilinear form is normalized so long roots have squared length
 For the adjoint representation, the Dynkin index equals the dual Coxeter number.
 The result is always a non-negative half-integer.
 
+Only defined for simple types: a representation of a product has one index for each
+simple factor, so product types throw an `ArgumentError`.
+
 # Examples
 ```jldoctest
 julia> using Semisimple
@@ -2468,6 +2379,10 @@ function dynkin_index(λ::WeightLatticeElem{DT,R}) where {DT,R}
   return numer//denom
 end
 
+dynkin_index(::WeightLatticeElem{DT}) where {DT<:ProductDynkinType} = throw(
+  ArgumentError("the Dynkin index is only defined for simple types, got $(_type_name(DT))")
+)
+
 """
     casimir_eigenvalue(λ::WeightLatticeElem{DT,R}) -> Rational{Int}
 
@@ -2480,6 +2395,7 @@ c(λ) = \\frac{2\\,(λ,\\, λ + 2ρ)}{(θ, θ)}
 
 where ``(\\cdot,\\cdot)`` is the Cartan bilinear form and ``θ`` is the
 highest root. The normalization ensures long roots have squared length 2.
+For a product type this is done on each simple factor, and the eigenvalues add up.
 
 # Examples
 ```jldoctest
@@ -2499,6 +2415,14 @@ function casimir_eigenvalue(λ::WeightLatticeElem{DT,R}) where {DT,R}
   θ = highest_root(RS)
   θ_w = WeightLatticeElem{DT,R}(cartan_matrix(DT) * θ.vec)
   return 2 * dot(λ, λ + 2 * ρ) // dot(θ_w, θ_w)
+end
+
+function casimir_eigenvalue(λ::WeightLatticeElem{DT}) where {DT<:ProductDynkinType}
+  return sum(1:n_components(DT)) do i
+    T = component_type(DT, i)
+    offset = component_offsets(DT)[i]
+    casimir_eigenvalue(WeightLatticeElem(T, λ.vec[(offset + 1):(offset + rank(T))]))
+  end
 end
 
 """
@@ -2658,15 +2582,8 @@ julia> frobenius_schur_indicator(fundamental_weight(TypeC{2}, 1))
 function frobenius_schur_indicator(λ::WeightLatticeElem{DT,R}) where {DT,R}
   is_self_dual(λ) || return 0
 
-  RS = RootSystem(DT)
   # Compute ⟨δ, λ⟩ where δ = Σ_{α>0} α∨
-  # ⟨α∨, λ⟩ = Σ_i c_i λ_i where α∨ = Σ c_i α_i∨
-  s = 0
-  for cr in RS.positive_coroots_list
-    for i in 1:R
-      s += cr[i] * λ.vec[i]
-    end
-  end
+  s = sum(c -> coroot_pairing(λ, c), positive_coroots(RootSystem(DT)))
   return iseven(s) ? 1 : -1
 end
 

@@ -211,6 +211,8 @@ if _should_precompile_workload
       # Execution is cheap for ω₁ ⊗ ω₁ — what is being cached here is the
       # compiled Brauer–Klimyk orbit traversal for this Dynkin type.
       tensor_product(_ω₁, _ω₁)
+      # ... and as a factor of a product type
+      _factorwise_terms(ProductDynkinType{Tuple{_DT}}, [_ω₁.vec...], [_ω₁.vec...])
     end
 
     # Keep runtime cache state out of the shipped image; everything is

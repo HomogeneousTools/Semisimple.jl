@@ -9,6 +9,8 @@ export n_components, component_type, component_ranks, component_offsets
 export dynkin_diagram, DynkinDiagram
 export parse_dynkin_type
 
+import LinearAlgebra: rank
+
 """
     DynkinType
 
@@ -63,7 +65,7 @@ struct TypeA{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeA(n::Integer) = TypeA{n}()
+TypeA(n::Integer) = TypeA{Int(n)}()
 
 """
     TypeB{N} <: SimpleDynkinType
@@ -87,7 +89,7 @@ struct TypeB{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeB(n::Integer) = TypeB{n}()
+TypeB(n::Integer) = TypeB{Int(n)}()
 
 """
     TypeC{N} <: SimpleDynkinType
@@ -111,7 +113,7 @@ struct TypeC{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeC(n::Integer) = TypeC{n}()
+TypeC(n::Integer) = TypeC{Int(n)}()
 
 """
     TypeD{N} <: SimpleDynkinType
@@ -135,7 +137,7 @@ struct TypeD{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeD(n::Integer) = TypeD{n}()
+TypeD(n::Integer) = TypeD{Int(n)}()
 
 # ─── Exceptional types ──────────────────────────────────────────────────────
 
@@ -159,7 +161,7 @@ struct TypeE{N} <: SimpleDynkinType
     new{N}()
   end
 end
-TypeE(n::Integer) = TypeE{n}()
+TypeE(n::Integer) = TypeE{Int(n)}()
 
 """
     TypeF4 <: SimpleDynkinType
@@ -238,8 +240,12 @@ is_valid_dynkin_type(::Type{TypeE{N}}) where {N} = N in (6, 7, 8)
 is_valid_dynkin_type(::Type{TypeF4}) = true
 is_valid_dynkin_type(::Type{TypeG2}) = true
 
-function is_valid_dynkin_type(::Type{ProductDynkinType{Ts}}) where {Ts}
-  all(T <: SimpleDynkinType && is_valid_dynkin_type(T) for T in Ts.parameters)
+# `:foldable`: a pure function of the type, but the loop over heterogeneous
+# factors is otherwise re-run on every `rank` call instead of being folded.
+Base.@assume_effects :foldable function is_valid_dynkin_type(
+  ::Type{ProductDynkinType{Ts}}
+) where {Ts}
+  return all(T <: SimpleDynkinType && is_valid_dynkin_type(T) for T in Ts.parameters)
 end
 
 _invalid_dynkin_type_message(::Type{TypeA{N}}) where {N} =
@@ -338,8 +344,6 @@ function parse_dynkin_type(s::AbstractString)
   factors = DataType[]
   for part in split(stripped, r"[x×]")
     factor = strip(part)
-    isempty(factor) && continue
-
     m = match(r"^([A-Ga-g])(\d+)$", factor)
     m === nothing && throw(
       ArgumentError(
@@ -354,7 +358,6 @@ function parse_dynkin_type(s::AbstractString)
     )
   end
 
-  isempty(factors) && throw(ArgumentError("no Dynkin type factors found in \"$s\""))
   return _combine_dynkin_factors(factors)
 end
 
@@ -385,7 +388,7 @@ rank(::Type{TypeE{N}}) where {N} = (check_dynkin_type(TypeE{N}); N)
 rank(::Type{TypeF4}) = 4
 rank(::Type{TypeG2}) = 2
 
-function rank(::Type{ProductDynkinType{Ts}}) where {Ts}
+Base.@assume_effects :foldable function rank(::Type{ProductDynkinType{Ts}}) where {Ts}
   check_dynkin_type(ProductDynkinType{Ts})
   return sum(rank, fieldtypes(Ts))
 end
@@ -593,6 +596,9 @@ Base.:(==)(s::AbstractString, d::DynkinDiagram) = s == d.str
 Base.string(d::DynkinDiagram) = d.str
 Base.hash(d::DynkinDiagram, h::UInt) = hash(d.str, h)
 
+# Nodes are drawn four columns apart.
+_diagram_labels(nodes) = rstrip(join(rpad(i, 4) for i in nodes))
+
 """
     dynkin_diagram(::Type{DT}) -> DynkinDiagram
     dynkin_diagram(dt::DynkinType) -> DynkinDiagram
@@ -621,7 +627,7 @@ julia> dynkin_diagram(TypeG2)
 function dynkin_diagram(::Type{TypeA{N}}) where {N}
   check_dynkin_type(TypeA{N})
   nodes = join(fill("○", N), "───")
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -633,7 +639,7 @@ function dynkin_diagram(::Type{TypeB{N}}) where {N}
   else
     nodes = join(fill("○", N - 1), "───") * "═>═○"
   end
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -645,7 +651,7 @@ function dynkin_diagram(::Type{TypeC{N}}) where {N}
   else
     nodes = join(fill("○", N - 1), "───") * "═<═○"
   end
-  labels = join([lpad(string(i), 1) for i in 1:N], "   ")
+  labels = _diagram_labels(1:N)
   return DynkinDiagram(nodes * "\n" * labels)
 end
 
@@ -660,7 +666,7 @@ function dynkin_diagram(::Type{TypeD{N}}) where {N}
   prefix = " "^(4 * (N - 2)) * "○ $N"
   fork = " "^(4 * (N - 2) - 1) * "/"
   main = join(fill("○", N - 1), "───")
-  main_labels = join([lpad(string(i), 1) for i in 1:(N - 1)], "   ")
+  main_labels = _diagram_labels(1:(N - 1))
   return DynkinDiagram(prefix * "\n" * fork * "\n" * main * "\n" * main_labels)
 end
 
@@ -674,8 +680,7 @@ function dynkin_diagram(::Type{TypeE{N}}) where {N}
   # 1   3   4   5   6
   n_main = N - 1  # nodes on main chain: 1, 3, 4, 5, ..., N
   main = join(fill("○", n_main), "───")
-  main_labels_arr = [1; collect(3:N)]
-  main_labels = join([lpad(string(i), 1) for i in main_labels_arr], "   ")
+  main_labels = _diagram_labels([1; 3:N])
   # Node 2 branches from the 3rd position (node 4, which is at index 3 in main chain)
   indent = 8  # position of node 4 = 2 nodes * 4 chars each
   top = " "^indent * "○ 2"
