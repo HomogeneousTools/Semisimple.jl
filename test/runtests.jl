@@ -1875,6 +1875,51 @@ end
   end
 
   # ─── E8 exterior power cross-checks ─────────────────────────────
+  @testset "Cauchy's formulas" begin
+    # Compare with the Newton–Girard recurrence
+    A2A3, A2B2A1 = parse_dynkin_type("A2xA3"), parse_dynkin_type("A2xB2xA1")
+    for (dt, coords, dim) in [
+      (TypeA(1), [1], 2),
+      (TypeA(3), [1, 0, 0], 4),
+      (TypeA(3), [0, 0, 1], 4),
+      (A2A3, [1, 0, 0, 0, 0], 3),
+      (A2A3, [0, 0, 0, 0, 1], 4),
+      (A2A3, [1, 0, 1, 0, 0], 12),
+      (A2A3, [1, 0, 0, 0, 1], 12),
+      (A2A3, [0, 1, 1, 0, 0], 12),
+      (A2A3, [0, 1, 0, 0, 1], 12),
+      (A2B2A1, [0, 1, 0, 0, 1], 6),
+    ]
+      λ = WeightLatticeElem(dt, coords)
+      @test Semisimple._standard_factors(λ) !== nothing
+      dominant = dominant_character(λ)
+      for k in 1:dim
+        @test ⋀(k, λ) == Semisimple._exterior_power_newton_girard(λ, dominant, k)
+        @test degree(⋀(k, λ)) == binomial(dim, k)
+      end
+      @test iszero(⋀(dim + 1, λ))
+      for k in 1:6
+        @test Sym(k, λ) == Semisimple._symmetric_power_newton_girard(λ, dominant, k)
+        @test degree(Sym(k, λ)) == binomial(dim + k - 1, k)
+      end
+    end
+
+    # Representations to which they do not apply
+    for (dt, coords) in [
+      (TypeA(3), [0, 0, 0]),
+      (TypeA(3), [0, 1, 0]),
+      (TypeA(3), [1, 0, 1]),
+      (TypeA(1), [2]),
+      (TypeB(3), [1, 0, 0]),
+      (A2B2A1, [1, 0, 1, 0, 0]),
+      (parse_dynkin_type("A1xA1xA1"), [1, 1, 1]),
+    ]
+      λ = WeightLatticeElem(dt, coords)
+      @test Semisimple._standard_factors(λ) === nothing
+      @test degree(⋀(2, λ)) == binomial(degree(λ), 2)
+    end
+  end
+
   @testset "E8 exterior powers" begin
     ω = [fundamental_weight(TypeE(8), i) for i in 1:8]
 

@@ -1133,6 +1133,49 @@ function adams_operator(λ::WeightLatticeElem, k::Integer)
   return _expand_dominant_orbits(λ.type, dominant_character(λ), k)
 end
 
+# ─── Symmetric and exterior powers: Cauchy ───────────────────────────────────
+
+# The coordinates of the factors on which λ is nontrivial, and whether λ is dual to the
+# standard representation there. This is `nothing` unless there are one or two such
+# factors, each of type A with the standard representation or its dual.
+function _standard_factors(λ::WeightLatticeElem)
+  found = Tuple{UnitRange{Int},Bool}[]
+  offset = 0
+  for (family, n) in λ.type.factors
+    range = (offset + 1):(offset + n)
+    offset += n
+    v = view(λ.vec, range)
+    iszero(v) && continue
+    family == 'A' && sum(v) == 1 && (v[1] == 1 || v[n] == 1) || return nothing
+    push!(found, (range, v[1] == 0))
+  end
+  return length(found) in (1, 2) ? found : nothing
+end
+
+# Powers of V ⊠ W for standard representations V and W, by Cauchy's formulas
+#   Symᵏ(V ⊠ W) = ⨁ S_p(V) ⊠ S_p(W)  and  ⋀ᵏ(V ⊠ W) = ⨁ S_p(V) ⊠ S_p'(W)
+# over the partitions p of k, with p' the conjugate partition. The Schur functors of a
+# standard representation are irreducible or zero. If λ has a single factor, dim(W) = 1.
+function _cauchy_power(λ::WeightLatticeElem, factors, k::Int, exterior::Bool)
+  dim_V = length(factors[1][1]) + 1
+  dim_W = length(factors) == 2 ? length(factors[2][1]) + 1 : 1
+  partitions =
+    exterior ? _partitions(k, dim_W, dim_V) : _partitions(k, k, min(dim_V, dim_W))
+  result = WeylCharacter(λ.type)
+  for p in partitions
+    row(i) = i <= length(p) ? p[i] : 0
+    w = zeros(Int, length(λ.vec))
+    for ((range, isdual), conjugate) in zip(factors, (false, exterior))
+      for (i, j) in enumerate(isdual ? reverse(range) : range)
+        # p'[i] - p'[i + 1] is the number of parts of p equal to i
+        w[j] = conjugate ? count(==(i), p) : row(i) - row(i + 1)
+      end
+    end
+    result.terms[_wle(λ.type, w)] = 1
+  end
+  return result
+end
+
 # ─── Symmetric and exterior powers: Newton–Girard ────────────────────────────
 
 for (f, cache, sgn) in (
@@ -1151,7 +1194,12 @@ for (f, cache, sgn) in (
       key = (λ.type, λ.vec, Int(k))
       cached = get($cache, key, nothing)
       cached === nothing || return cached
-      result = $newton(λ, dominant_character(λ), k)
+      factors = _standard_factors(λ)
+      result = if factors === nothing
+        $newton(λ, dominant_character(λ), k)
+      else
+        _cauchy_power(λ, factors, Int(k), $ext)
+      end
       $cache[key] = result
       return result
     end
@@ -1197,6 +1245,9 @@ This is the representation-ring analogue of the classical identity
 ``k \\, h_k = \\sum_{r=1}^{k} p_r \\, h_{k-r}`` relating the complete
 homogeneous symmetric polynomials ``h_k`` to the power-sum polynomials ``p_r``.
 Here the Adams operator ``ψ^r`` plays the role of ``p_r``.
+
+If `λ` is the (dual of the) standard representation on one or two factors of type
+``\\mathrm{A}``, and trivial on the others, Cauchy's formula is used instead.
 
 Results are memoized for efficiency in recursive calls.
 
@@ -1262,6 +1313,9 @@ This is the representation-ring analogue of the classical identity
 ``k \\, e_k = \\sum_{r=1}^{k} (-1)^{r-1} p_r \\, e_{k-r}`` relating the
 elementary symmetric polynomials ``e_k`` to the power-sum polynomials ``p_r``.
 Here the Adams operator ``ψ^r`` plays the role of ``p_r``.
+
+If `λ` is the (dual of the) standard representation on one or two factors of type
+``\\mathrm{A}``, and trivial on the others, Cauchy's formula is used instead.
 
 Results are memoized for efficiency in recursive calls.
 
@@ -1390,26 +1444,32 @@ true
 # ─── Plethysm ────────────────────────────────────────────────────────────────
 
 """
-    _partitions(n::Integer) -> Vector{Vector{Int}}
+    _partitions(n::Integer, max_part=n, max_length=n) -> Vector{Vector{Int}}
 
-Generate all partitions of `n` in decreasing order.
+Generate all partitions of `n` with parts at most `max_part` and at most `max_length`
+parts, in decreasing order.
 """
-function _partitions(n::Integer)
+function _partitions(n::Integer, max_part::Integer=n, max_length::Integer=n)
   result = Vector{Vector{Int}}()
-  _partitions_recurse!(result, Int[], n, n)
+  _partitions_recurse!(result, Int[], n, max_part, max_length)
   return result
 end
 
 function _partitions_recurse!(
-  result::Vector{Vector{Int}}, prefix::Vector{Int}, n::Integer, max_part::Integer
+  result::Vector{Vector{Int}},
+  prefix::Vector{Int},
+  n::Integer,
+  max_part::Integer,
+  max_length::Integer,
 )
   if n == 0
     push!(result, copy(prefix))
     return nothing
   end
+  n > max_part * max_length && return nothing
   for k in min(n, max_part):-1:1
     push!(prefix, k)
-    _partitions_recurse!(result, prefix, n - k, k)
+    _partitions_recurse!(result, prefix, n - k, k, max_length - 1)
     pop!(prefix)
   end
 end
