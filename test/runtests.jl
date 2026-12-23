@@ -67,6 +67,8 @@ end
   @test TypeA(3) === TypeA(3)
   @test ProductDynkinType(TypeA(1), ProductDynkinType(TypeB(2), TypeG2)) ===
     parse_dynkin_type("A1xB2xG2")
+  @test DynkinType([('A', 1), ('B', 2), ('G', 2)]) === parse_dynkin_type("A1xB2xG2")
+  @test_throws ArgumentError DynkinType([('A', 1), ('E', 9)])
   @test TypeA(3) != TypeD(3)
   @test TypeB(2) != TypeC(2)
   @test ProductDynkinType(TypeA(1), TypeB(2)) != ProductDynkinType(TypeB(2), TypeA(1))
@@ -386,14 +388,12 @@ end
   @test cartan_determinant(TypeF4) == 1
   @test cartan_determinant(TypeG2) == 1
 
-  # Instance dispatch
-  @test cartan_determinant(TypeA(2)) == cartan_determinant(TypeA(2))
-
-  # Runtime symmetrizer fallback for high-rank simple and product types
-  @test cartan_symmetrizer(TypeA(17)) == SVector{17,Int}(ntuple(_ -> 1, Val(17)))
-  PT_runtime = ProductDynkinType(TypeA(9), TypeB(8))
-  @test collect(cartan_symmetrizer(PT_runtime)) ==
-    vcat(collect(cartan_symmetrizer(TypeA(9))), collect(cartan_symmetrizer(TypeB(8))))
+  # Each connected component has its own normalization.
+  @test cartan_symmetrizer(TypeA(17)) == ones(Int, 17)
+  factors = (TypeA(9), TypeB(8), TypeG2)
+  PT = ProductDynkinType(factors...)
+  @test cartan_symmetrizer(PT) == vcat(cartan_symmetrizer.(factors)...)
+  @test cartan_determinant(PT) == 20
 
   # Cross-check: cartan_determinant == det(cartan_matrix) for all simple types
   for DT in [TypeA(1), TypeA(2), TypeA(3), TypeA(4), TypeB(2), TypeB(3),
@@ -2931,10 +2931,10 @@ end
     # isolation rather than as part of a bigger diagram, and a rank-2 component
     # whose bond runs the opposite way to the convention cartan_matrix uses
     @test_throws ArgumentError Semisimple._classify_cartan_matrix([2 -1 0; -1 2 -1])
-    @test Semisimple._classify_cartan_matrix([2 -1; -2 2]) == ([(:B, 2)], [1, 2])
-    @test Semisimple._classify_cartan_matrix([2 -2; -1 2]) == ([(:C, 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -1; -2 2]) == ([('B', 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -2; -1 2]) == ([('C', 2)], [1, 2])
     # G2 either way round; the ordering always names the short-root vertex first
-    @test Semisimple._classify_cartan_matrix([2 -3; -1 2]) == ([(:G, 2)], [1, 2])
-    @test Semisimple._classify_cartan_matrix([2 -1; -3 2]) == ([(:G, 2)], [2, 1])
+    @test Semisimple._classify_cartan_matrix([2 -3; -1 2]) == ([('G', 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -1; -3 2]) == ([('G', 2)], [2, 1])
   end
 end

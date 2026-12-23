@@ -27,6 +27,7 @@ const Factor = Tuple{Char,Int}
 
 """
     DynkinType
+    DynkinType(factors::Vector{Tuple{Char,Int}})
 
 A finite Dynkin type, simple or semisimple.
 
@@ -34,10 +35,14 @@ Dynkin types are values: they are created by [`TypeA`](@ref), …, [`TypeE`](@re
 [`ProductDynkinType`](@ref) or [`parse_dynkin_type`](@ref), next to the constants
 [`TypeF4`](@ref) and [`TypeG2`](@ref). They carry their Cartan data, and are interned:
 the same type is the same object.
+The vector constructor accepts pairs of family letters and ranks in factor order.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
+
+julia> DynkinType([('A', 2), ('G', 2)])
+A2 × G2
 
 julia> TypeA(2) isa DynkinType
 true
@@ -67,8 +72,7 @@ mutable struct DynkinType
   function DynkinType(::Val{:raw}, factors::Vector{Factor})
     R = sum(last, factors)
     name = join(("$c$n" for (c, n) in factors), " × ")
-    C = _cartan_matrix_from(factors, R)
-    d = _cartan_symmetrizer_from(factors)
+    C, d = _cartan_data(factors, R)
     B = [d[i] * C[i, j] for i in 1:R, j in 1:R]
     Cinv = inv(Rational{Int}.(C))
     Bω = transpose(Cinv) * B * Cinv
@@ -123,7 +127,7 @@ Base.show(io::IO, dt::DynkinType) = print(io, dt.name)
 # Shared data: never charge it to a cache entry that merely points at it.
 (ss::Base.SummarySize)(::DynkinType) = 0
 
-@inline _same(a::DynkinType, b::DynkinType) = (a === b || a == b) ? a : _mismatch(a, b)
+@inline _same(a::DynkinType, b::DynkinType) = a == b ? a : _mismatch(a, b)
 @noinline _mismatch(a, b) = throw(ArgumentError("Dynkin types $a and $b differ"))
 
 """
@@ -221,10 +225,9 @@ A3 × D5 × E6
 ProductDynkinType(types::DynkinType...) =
   DynkinType(reduce(vcat, (t.factors for t in types)))
 
-is_simple(dt::DynkinType) = length(dt.factors) == 1
+is_simple(dt::DynkinType) = n_components(dt) == 1
 @inline isfam(dt::DynkinType, c::Char) = is_simple(dt) && first(only(dt.factors)) == c
 simple_factors(dt::DynkinType) = [DynkinType(Factor[f]) for f in dt.factors]
-_type_name(dt::DynkinType) = dt.name
 
 """
     parse_dynkin_type(s::AbstractString) -> DynkinType
@@ -304,7 +307,7 @@ _npos((c, n)::Factor) =
 """
     n_positive_roots(DT::DynkinType) -> Int
 
-Number of positive roots for a simple Dynkin type.
+Number of positive roots for a simple or product Dynkin type.
 
 # Examples
 ```jldoctest
@@ -320,7 +323,6 @@ julia> n_positive_roots(TypeE(8))
 n_positive_roots(dt::DynkinType) = sum(_npos, dt.factors)
 """
     dimension(DT::DynkinType) -> Int
-    dimension(dt::DynkinType) -> Int
 
 Return the dimension of the semisimple Lie algebra of type `DT`.
 
@@ -464,7 +466,6 @@ end
 
 """
     dynkin_diagram(DT::DynkinType) -> DynkinDiagram
-    dynkin_diagram(dt::DynkinType) -> DynkinDiagram
 
 Return the Dynkin diagram for the given type as a [`DynkinDiagram`](@ref),
 following Bourbaki conventions. The result pretty-prints automatically in

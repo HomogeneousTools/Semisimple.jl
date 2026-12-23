@@ -79,15 +79,22 @@ _cartan_block((c, n)::Factor) =
     [2 -3; -1 2]
   end
 
-function _cartan_matrix_from(factors::Vector{Factor}, R::Int)
+function _cartan_data(factors::Vector{Factor}, R::Int)
+  if length(factors) == 1
+    C = _cartan_block(only(factors))
+    return C, _cartan_symmetrizer_from(C)
+  end
   C = zeros(Int, R, R)
+  d = Vector{Int}(undef, R)
   offset = 0
   for f in factors
-    r = last(f)
-    C[(offset + 1):(offset + r), (offset + 1):(offset + r)] = _cartan_block(f)
-    offset += r
+    block = _cartan_block(f)
+    indices = (offset + 1):(offset + last(f))
+    C[indices, indices] = block
+    d[indices] = _cartan_symmetrizer_from(block)
+    offset += last(f)
   end
-  C
+  return C, d
 end
 
 function _cartan_symmetrizer_from(C::Matrix{Int})
@@ -116,9 +123,6 @@ function _cartan_symmetrizer_from(C::Matrix{Int})
   return d_int
 end
 
-_cartan_symmetrizer_from(factors::Vector{Factor}) =
-  reduce(vcat, (_cartan_symmetrizer_from(_cartan_block(f)) for f in factors))
-
 """
     cartan_matrix(DT::DynkinType) -> Matrix{Int}
 
@@ -137,7 +141,7 @@ true
 ```
 """
 cartan_matrix(dt::DynkinType) = dt.cartan
-_cartan_matrix_data(dt::DynkinType) = dt.cartan
+
 """
     cartan_symmetrizer(DT::DynkinType) -> Vector{Int}
 
@@ -222,7 +226,6 @@ _cartan_det((c, n)::Factor) =
   end
 """
     cartan_determinant(DT::DynkinType) -> Int
-    cartan_determinant(dt::DT) -> Int
 
 Compute the determinant of the Cartan matrix of the Dynkin type `DT`.
 
@@ -253,7 +256,7 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
     ArgumentError("Cartan matrix must be square, got $(size(C, 1))×$(size(C, 2))")
   )
 
-  type = Tuple{Symbol,Int}[]
+  type = Factor[]
   ord = sizehint!(Int[], rk)
 
   # Build adjacency list
@@ -266,7 +269,7 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
 
     # ── Rank 1: isolated node ─────────────────────────────────────────
     if isempty(adj[v0])
-      push!(type, (:A, 1))
+      push!(type, ('A', 1))
       push!(ord, v0)
       done[v0] = true
       continue
@@ -277,20 +280,20 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
       v1 = only(adj[v0])
       bond = C[v0, v1] * C[v1, v0]
       if bond == 1
-        push!(type, (:A, 2))
+        push!(type, ('A', 2))
         push!(ord, v0, v1)
       elseif C[v0, v1] == -2
         # v0 is the short-root side → C_2 convention
-        push!(type, (:C, 2))
+        push!(type, ('C', 2))
         push!(ord, v0, v1)
       elseif C[v1, v0] == -2
-        push!(type, (:B, 2))
+        push!(type, ('B', 2))
         push!(ord, v0, v1)
       elseif C[v0, v1] == -3
-        push!(type, (:G, 2))
+        push!(type, ('G', 2))
         push!(ord, v0, v1)
       elseif C[v1, v0] == -3
-        push!(type, (:G, 2))
+        push!(type, ('G', 2))
         push!(ord, v1, v0)
       else
         error("Could not identify rank-2 Cartan matrix component")
@@ -344,13 +347,13 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
 
       # Determine type from last edge
       if len_comp == 4 && C[path[3], path[2]] == -2
-        push!(type, (:F, 4))
+        push!(type, ('F', 4))
       elseif C[path[end - 1], path[end]] == -2
-        push!(type, (:C, len_comp))
+        push!(type, ('C', len_comp))
       elseif C[path[end], path[end - 1]] == -2
-        push!(type, (:B, len_comp))
+        push!(type, ('B', len_comp))
       else
-        push!(type, (:A, len_comp))
+        push!(type, ('A', len_comp))
       end
       append!(ord, path)
     else
@@ -371,7 +374,7 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
 
       if length(paths[2]) == 1
         # ── D type: two short arms of length 1 ──────────────────────
-        push!(type, (:D, len_comp))
+        push!(type, ('D', len_comp))
         if len_comp == 4
           push!(ord, only(paths[1]), v_deg3, only(paths[2]), only(paths[3]))
         else
@@ -380,7 +383,7 @@ function _classify_cartan_matrix(C::AbstractMatrix{<:Integer})
         end
       elseif length(paths[2]) == 2
         # ── E type: arms of length 1, 2, and 2/3/4 ─────────────────
-        push!(type, (:E, len_comp))
+        push!(type, ('E', len_comp))
         push!(ord, paths[2][2], only(paths[1]), paths[2][1], v_deg3)
         append!(ord, paths[3])
       else
@@ -399,7 +402,7 @@ The Dynkin type of the sub-diagram of `DT` induced on `vertices`, together with 
 reordered so that the `i`-th entry is the vertex of `DT` playing the role of the `i`-th
 simple root of that type.
 
-`DT` is a [`DynkinType`](@ref), given either as a type or as an instance, and `vertices` are
+`DT` is a [`DynkinType`](@ref), and `vertices` are
 numbered à la Bourbaki.  Both return values are needed whenever data indexed by the
 sub-diagram has to be transported to or from the ambient diagram; use
 [`sub_dynkin_type`](@ref) or [`sub_dynkin_ordering`](@ref) when only one of the two is
@@ -435,7 +438,7 @@ function sub_dynkin_type_with_ordering(dt::DynkinType, vertices)
   all(node -> 1 <= node <= rank(dt), nodes) ||
     throw(ArgumentError("vertex out of range for $dt"))
   described, ordering = _classify_cartan_matrix(dt.cartan[nodes, nodes])
-  DynkinType(Factor[(only(string(fam)), rk) for (fam, rk) in described]), nodes[ordering]
+  DynkinType(described), nodes[ordering]
 end
 """
     sub_dynkin_type(DT, vertices) -> DynkinType
