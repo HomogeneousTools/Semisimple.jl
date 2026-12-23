@@ -1819,6 +1819,26 @@ end
           WeylCharacter((10^9 - 2) * ω1 + 2ω2)
   end
 
+  # ─── Tensor products of product types ────────────────────────────
+  @testset "Factorwise tensor products" begin
+    # Compare with Brauer–Klimyk for the product type itself
+    for (DT, a, b) in [
+      (ProductDynkinType{Tuple{TypeA{2},TypeA{3}}}, [3, 2, 2, 1, 2], [1, 1, 0, 1, 2]),
+      (ProductDynkinType{Tuple{TypeA{1},TypeD{4}}}, [2, 1, 0, 0, 1], [1, 0, 1, 0, 0]),
+      (
+        ProductDynkinType{Tuple{TypeB{2},TypeA{1},TypeG2}}, [1, 1, 2, 1, 0], [0, 2, 1, 1, 1]
+      ),
+      (ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}, [1, 1, 0, 0], [0, 0, 1, 1]),
+    ]
+      λ, μ = WeightLatticeElem(DT, a), WeightLatticeElem(DT, b)
+      empty!(Semisimple._tensor_cache)
+      V = tensor_product(λ, μ)
+      @test V == Semisimple._brauer_klimyk_dominant(dominant_character(λ), μ)
+      @test V == tensor_product(μ, λ)
+      @test degree(V) == degree(λ) * degree(μ)
+    end
+  end
+
   # ─── Dual ────────────────────────────────────────────────────────
   @testset "Dual" begin
     # A2: dual(ω1) = ω2 (A2 has non-trivial outer automorphism)
