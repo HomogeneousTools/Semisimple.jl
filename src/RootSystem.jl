@@ -783,8 +783,9 @@ dual_coxeter_coefficients(::Type{TypeD{N}}) where {N} =
 dual_coxeter_coefficients(::Type{TypeE{6}}) = coxeter_coefficients(TypeE{6})
 dual_coxeter_coefficients(::Type{TypeE{7}}) = coxeter_coefficients(TypeE{7})
 dual_coxeter_coefficients(::Type{TypeE{8}}) = coxeter_coefficients(TypeE{8})
-# Dual of F₄ is F₄; highest short root of F₄ = α₁+2α₂+3α₃+2α₄, coefficients [1,2,3,2]
-dual_coxeter_coefficients(::Type{TypeF4}) = SVector{4,Int}((1, 2, 3, 2))
+# Dual of F₄ is F₄ with the nodes reversed; highest short root α₁+2α₂+3α₃+2α₄ of F₄
+# becomes 2α₁∨+3α₂∨+2α₃∨+α₄∨, coefficients [2,3,2,1]
+dual_coxeter_coefficients(::Type{TypeF4}) = SVector{4,Int}((2, 3, 2, 1))
 # Dual of G₂ is G₂; highest short root of G₂∨ in coroot basis, coefficients [1,2]
 dual_coxeter_coefficients(::Type{TypeG2}) = SVector{2,Int}((1, 2))
 

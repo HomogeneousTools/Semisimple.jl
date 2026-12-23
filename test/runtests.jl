@@ -76,6 +76,16 @@ end
     @test info.tensor.maxsize == 2000
     @test info.symmetric_power.maxsize == 3000
     @test info.exterior_power.maxsize == 4000
+
+    # Unspecified settings keep their values, and any real number is a fraction
+    @test configure_caches!(; tensor_frac=1) === nothing
+    @test cache_info().tensor.maxsize == 10_000
+    @test cache_info().dominant_character.maxsize == 1000
+    @test configure_caches!(; budget=20_000) === nothing
+    @test cache_info().tensor.maxsize == 20_000
+    @test cache_info().exterior_power.maxsize == 8000
+    Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
+    @test cache_info().tensor.maxsize > 2000
   end
 
   @testset "Dynkin type wrappers" begin
@@ -162,6 +172,8 @@ end
     @test ω1 * 2 == 2 * ω1
     @test zero(ω1) == WeightLatticeElem(TypeA{2}, [0, 0])
     @test fundamental_weights(TypeA{2}) == [fundamental_weight(TypeA{2}, i) for i in 1:2]
+    @test_throws ArgumentError fundamental_weight(TypeA{2}, 0)
+    @test_throws ArgumentError fundamental_weight(TypeA{2}, 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
   end
 
@@ -195,6 +207,49 @@ end
     @test V^1 == V
     @test V^2 == tensor_product(ω1, ω1)
     @test weight_multiplicity(ω1 + ω2, z) == 2
+  end
+
+  @testset "Mutating a result leaves the caches alone" begin
+    for DT in (TypeA{3}, TypeB{3})
+      λ = fundamental_weight(DT, 1)
+      V = WeylCharacter(λ)
+      W = V + WeylCharacter(zero(λ))
+      for f in (
+        () -> tensor_product(λ, λ), () -> Sym(2, λ), () -> ⋀(2, λ), () -> Sym(2, W),
+        () -> ⋀(2, W),
+      )
+        clear_caches!()
+        expected = copy(f())  # computed
+        add!(f(), V)          # cached
+        @test f() == expected
+        clear_caches!()
+        add!(f(), V)
+        @test f() == expected
+      end
+
+      expected = dominant_character(λ)
+      empty!(dominant_character(λ))
+      @test dominant_character(λ) == expected
+
+      w0 = longest_element(weyl_group(DT))
+      len = length(w0)
+      empty!(word(w0))
+      @test length(longest_element(weyl_group(DT))) == len
+
+      for U in (V^1, Sym(1, V), ⋀(1, V))
+        add!(U, V)
+        @test V == WeylCharacter(λ)
+      end
+
+      # A character used as a cache key must not change afterwards either
+      clear_caches!()
+      U = copy(W)
+      Sym(2, U)
+      ⋀(2, U)
+      add!(U, V)
+      @test haskey(Semisimple._symmetric_power_cache, (DT, W, 2))
+      @test haskey(Semisimple._exterior_power_cache, (DT, W, 2))
+    end
   end
 
   @testset "Weyl group convenience methods" begin
@@ -256,6 +311,9 @@ end
   @test dynkin_diagram(TypeA{1}) == "○\n1"
   @test dynkin_diagram(TypeA{3}) == "○───○───○\n1   2   3"
   @test dynkin_diagram(TypeA{5}) == "○───○───○───○───○\n1   2   3   4   5"
+  # Two-digit labels stay below their node
+  nodes, labels = split(string(dynkin_diagram(TypeA{12})), '\n')
+  @test findall(==('○'), collect(nodes)) == [first(m) for m in findall(r"\d+", labels)]
 
   # B-type: double bond with arrow pointing right (to short root)
   @test dynkin_diagram(TypeB{2}) == "○═>═○\n1   2"
@@ -469,7 +527,16 @@ end
   @test dc_G2 == [1, 2]  # G2 self-dual; highest short root of G2∨ has coefficients [1,2]
 
   dc_F4 = dual_coxeter_coefficients(TypeF4)
-  @test dc_F4 == [1, 2, 3, 2]  # F4 self-dual; highest short root coefficients [1,2,3,2]
+  @test dc_F4 == [2, 3, 2, 1]  # F4∨ is F4 with the nodes reversed
+
+  # They are the coefficients of the coroot of the highest root
+  for DT in (
+    TypeA{4}, TypeB{2}, TypeB{4}, TypeC{2}, TypeC{4}, TypeD{5}, TypeE{6}, TypeE{7},
+    TypeE{8}, TypeF4, TypeG2,
+  )
+    @test dual_coxeter_coefficients(DT) ==
+      coefficients(last(positive_coroots(RootSystem(DT))))
+  end
 
   # Coxeter number: h = 1 + ∑ cᵢ
   h_A1 = coxeter_number(TypeA{1})
@@ -513,7 +580,7 @@ end
   @test h_star_G2 == 4  # 1 + 1 + 2 = 4
 
   h_star_F4 = dual_coxeter_number(TypeF4)
-  @test h_star_F4 == 9  # 1 + 1+2+3+2 = 9
+  @test h_star_F4 == 9  # 1 + 2+3+2+1 = 9
 
   # Degrees of fundamental invariants
   deg_A2 = degrees_fundamental_invariants(TypeA{2})
@@ -715,6 +782,9 @@ end
     RS = root_system(W)
     s = gens(W)
     @test word(W([2, 1]; normalize=false)) == UInt8[2, 1]
+    for word_in in ([5], [1, 5], [1, 0], [300]), normalize in (true, false)
+      @test_throws ArgumentError W(word_in; normalize)
+    end
 
     # Simple reflections are involutions
     @test s[1] * s[1] == one(W)
@@ -819,6 +889,12 @@ end
     @test !bruhat_leq(s1, s2)
     @test !bruhat_leq(s2, s1)
     @test !bruhat_leq(w0, s1)
+
+    # Elements made before and after clearing the caches still work together
+    clear_caches!()
+    t1 = gen(weyl_group(TypeA{2}), 1)
+    @test isone(s1 * t1)
+    @test bruhat_leq(s2, t1 * s2)
 
     # Reflexive and transitive sanity checks
     elems = [e, s1, s2, s1 * s2, s2 * s1, w0]
@@ -2188,6 +2264,10 @@ end
     # Zero weight has index 0
     @test dynkin_index(zero(WeightLatticeElem{TypeA{2},2})) == 0
 
+    # A product type has one index per factor, not a single one
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    @test_throws ArgumentError dynkin_index(fundamental_weight(PT, 1))
+
     # Index additivity for tensor products: ℓ(V⊗W) = ℓ(V)dim(W) + dim(V)ℓ(W)
     ω1 = fundamental_weight(TypeA{3}, 1)
     ω2 = fundamental_weight(TypeA{3}, 2)
@@ -2213,6 +2293,14 @@ end
     @test casimir_eigenvalue(ω3_b3) ==
       2 * dot(ω3_b3, ω3_b3 + 2 * ρ_b3) // dot(θ_b3_w, θ_b3_w)
     @test casimir_eigenvalue(ω3_b3) == 21//4
+
+    # Product types are normalized on each factor separately
+    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+    @test casimir_eigenvalue(fundamental_weight(PT, 1)) == casimir_eigenvalue(ω1)
+    @test casimir_eigenvalue(fundamental_weight(PT, 5)) == casimir_eigenvalue(ω3_b3)
+    @test casimir_eigenvalue(fundamental_weight(PT, 1) + fundamental_weight(PT, 5)) ==
+      casimir_eigenvalue(ω1) + casimir_eigenvalue(ω3_b3)
+    @test_throws ArgumentError casimir_eigenvalue(-fundamental_weight(PT, 5))
 
     # C2(0) = 0
     z = zero(WeightLatticeElem{TypeA{2},2})

@@ -166,6 +166,7 @@ julia> fundamental_weight(TypeB{2}, 2)
 """
 function fundamental_weight(::Type{DT}, i::Integer) where {DT<:DynkinType}
   R = rank(DT)
+  1 <= i <= R || throw(ArgumentError("Fundamental weight index $i out of range 1:$R"))
   return WeightLatticeElem{DT,R}(SVector{R,Int}(ntuple(j -> Int(j == i), R)))
 end
 

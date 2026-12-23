@@ -106,6 +106,7 @@ struct WeylGroupElem{DT<:DynkinType,R}
 end
 
 Base.parent(x::WeylGroupElem) = x.parent
+Base.copy(x::WeylGroupElem{DT,R}) where {DT,R} = WeylGroupElem{DT,R}(x.parent, copy(x.word))
 
 """
     word(x::WeylGroupElem) -> Vector{UInt8}
@@ -151,7 +152,8 @@ end
     (W::WeylGroup{DT,R})(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
 
 Construct a Weyl group element from a word in simple reflections.
-If `normalize=true`, reduces the word to short-lex normal form.
+If `normalize=true`, reduces the word to short-lex normal form. With
+`normalize=false` the word is used as is, so it must already be in that form.
 
 # Examples
 ```jldoctest
@@ -164,6 +166,9 @@ id
 ```
 """
 function (W::WeylGroup{DT,R})(word_in::Vector{<:Integer}; normalize::Bool=true) where {DT,R}
+  for s in word_in
+    1 <= s <= R || throw(ArgumentError("Generator index $s out of range 1:$R"))
+  end
   if !normalize
     return WeylGroupElem{DT,R}(W, UInt8.(word_in))
   end
@@ -286,8 +291,6 @@ end
 # ─── Group operations ───────────────────────────────────────────────────────
 
 function Base.:*(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot multiply elements from different Weyl groups"))
   result = WeylGroupElem{DT,R}(parent(x), copy(x.word))
   for s in y.word
     rmul!(result, s)
@@ -391,7 +394,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
   lock(_longest_element_lock)
   try
     cached = _typedict_get(_longest_element_cache, DT)
-    cached === nothing || return cached::WeylGroupElem{DT,R}
+    cached === nothing || return copy(cached::WeylGroupElem{DT,R})
     w0 = one(W)
     wt = MVector{R,Int}(ntuple(j -> 1, R))
     C = cartan_matrix(DT)
@@ -410,7 +413,7 @@ function longest_element(W::WeylGroup{DT,R}) where {DT,R}
       end
       found || break
     end
-    _typedict_set!(_longest_element_cache, DT, w0)
+    _typedict_set!(_longest_element_cache, DT, copy(w0))
     return w0
   finally
     unlock(_longest_element_lock)
@@ -482,9 +485,6 @@ true
 ```
 """
 function bruhat_leq(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  parent(x) === parent(y) ||
-    throw(ArgumentError("Cannot compare elements from different Weyl groups"))
-
   lx = length(x)
   ly = length(y)
   lx > ly && return false
