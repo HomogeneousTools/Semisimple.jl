@@ -1,8 +1,6 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-#  Dynkin types — encoded at the type level for compile-time specialization
-# ═══════════════════════════════════════════════════════════════════════════════
+# Dynkin types as ordinary values: an interned object carrying its own data.
 
-export DynkinType, SimpleDynkinType, ProductDynkinType
+export DynkinType, ProductDynkinType
 export TypeA, TypeB, TypeC, TypeD, TypeE, TypeF4, TypeG2
 export rank, n_positive_roots, dimension
 export n_components, component_type, component_ranks, component_offsets
@@ -11,40 +9,149 @@ export parse_dynkin_type
 
 import LinearAlgebra: rank
 
+# Computed on first use and stored in the Dynkin type.
+struct RootData
+  positive_roots_list::Vector{Vector{Int}}
+  positive_coroots_list::Vector{Vector{Int}}
+  refl::Matrix{UInt}
+  highest_coroot_idx::Int
+end
+
+struct DominantCharacterTypeData
+  α_w::Vector{Vector{Int}}
+  α_dot_α::Vector{Int}
+  dα::Vector{Vector{Int}}
+  max_level::Int
+  roots_by_level::Vector{Vector{Int}}
+end
+
+const Factor = Tuple{Char,Int}
+
 """
     DynkinType
+    DynkinType(factors::Vector{Tuple{Char,Int}})
 
-Abstract supertype for finite Dynkin types (simple and semisimple).
+A finite Dynkin type, simple or semisimple.
 
-# Examples
-```jldoctest
-julia> using Semisimple
-
-julia> TypeA{2} <: DynkinType
-true
-```
-"""
-abstract type DynkinType end
-
-"""
-    SimpleDynkinType <: DynkinType
-
-Abstract supertype for simple (irreducible) finite Dynkin types.
+Dynkin types are values: they are created by [`TypeA`](@ref), …, [`TypeE`](@ref),
+[`ProductDynkinType`](@ref) or [`parse_dynkin_type`](@ref), next to the constants
+[`TypeF4`](@ref) and [`TypeG2`](@ref). They carry their Cartan data, and are interned:
+the same type is the same object.
+The vector constructor accepts pairs of family letters and ranks in factor order.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
 
-julia> TypeG2 <: SimpleDynkinType
+julia> DynkinType([('A', 2), ('G', 2)])
+A2 × G2
+
+julia> TypeA(2) isa DynkinType
+true
+
+julia> TypeA(2) === parse_dynkin_type("A2")
 true
 ```
 """
-abstract type SimpleDynkinType <: DynkinType end
+mutable struct DynkinType
+  const factors::Vector{Factor}
+  const rank::Int
+  const name::String
+  const h::UInt
+  const cartan::Matrix{Int}
+  const symmetrizer::Vector{Int}
+  const bilinear::Matrix{Int}
+  const cartan_inv::Matrix{Rational{Int}}
+  const omega_scale::Int
+  const omega_form::Matrix{Int}
+  const dual_permutation::Vector{Int}
+  @atomic rootdata::Union{Nothing,RootData}
+  @atomic rootset::Union{Nothing,Set{Vector{Int}}}
+  @atomic weyldim::Union{Nothing,Tuple{BigInt,Vector{Vector{Int}}}}
+  @atomic domdata::Union{Nothing,DominantCharacterTypeData}
+  @atomic w0::Union{Nothing,Vector{UInt8}}
 
-# ─── Classical families ─────────────────────────────────────────────────────
+  function DynkinType(::Val{:raw}, factors::Vector{Factor})
+    R = sum(last, factors)
+    name = join(("$c$n" for (c, n) in factors), " × ")
+    C, d = _cartan_data(factors, R)
+    B = [d[i] * C[i, j] for i in 1:R, j in 1:R]
+    Cinv = inv(Rational{Int}.(C))
+    # With D the symmetrizer, C⁻ᵀ(DC)C⁻¹ = C⁻ᵀD.
+    Bω = [Cinv[j, i] * d[j] for i in 1:R, j in 1:R]
+    scale = Int(lcm(denominator.(Bω)))
+    dual_permutation = Int[]
+    for (c, N) in factors
+      append!(dual_permutation, length(dual_permutation) .+ _dual_node.(c, N, 1:N))
+    end
+    new(factors, R, name, hash(name), C, d, B, Cinv, scale, Int.(Bω * scale),
+      dual_permutation, nothing, nothing, nothing, nothing, nothing)
+  end
+end
+
+# `-w₀` permutes the fundamental weights by a diagram automorphism, trivial
+# except in types A, D (odd rank) and E₆.
+_dual_node(c::Char, N::Int, i::Int) =
+  if c == 'A'
+    N + 1 - i
+  elseif c == 'D' && isodd(N) && i >= N - 1
+    2N - 1 - i
+  elseif c == 'E' && N == 6
+    (6, 2, 5, 4, 3, 1)[i]
+  else
+    i
+  end
+
+const _lock = ReentrantLock()
+const _interned = Dict{Vector{Factor},DynkinType}()
+
+function _check_factor(c::Char, n::Int)
+  ok, need = if c == 'A'
+    n >= 1, "N ≥ 1"
+  elseif c == 'B' || c == 'C'
+    n >= 2, "N ≥ 2"
+  elseif c == 'D'
+    n >= 3, "N ≥ 3"
+  elseif c == 'E'
+    n in (6, 7, 8), "N ∈ {6,7,8}"
+  elseif c == 'F'
+    n == 4, "N = 4"
+  elseif c == 'G'
+    n == 2, "N = 2"
+  else
+    throw(ArgumentError("unknown Dynkin family $c"))
+  end
+  ok || throw(ArgumentError("Type$c(N) requires $need, got N=$n"))
+  nothing
+end
+
+function DynkinType(factors::Vector{Factor})
+  isempty(factors) && throw(ArgumentError("need at least one Dynkin factor"))
+  foreach(f -> _check_factor(f...), factors)
+  lock(_lock)
+  try
+    dt = get(_interned, factors, nothing)
+    dt === nothing || return dt
+    return _interned[copy(factors)] = DynkinType(Val(:raw), copy(factors))
+  finally
+    unlock(_lock)
+  end
+end
+
+# Identity is the fast path; objects deserialized from another package's
+# precompile image are distinct copies, hence the structural fallback.
+Base.:(==)(a::DynkinType, b::DynkinType) = a === b || (a.h == b.h && a.factors == b.factors)
+Base.hash(a::DynkinType, h::UInt) = hash(a.h, h)
+Base.broadcastable(dt::DynkinType) = Ref(dt)
+Base.show(io::IO, dt::DynkinType) = print(io, dt.name)
+# Shared data: never charge it to a cache entry that merely points at it.
+(ss::Base.SummarySize)(::DynkinType) = 0  # COV_EXCL_LINE: nothing to count in a constant
+
+@inline _same(a::DynkinType, b::DynkinType) = a == b ? a : _mismatch(a, b)
+@noinline _mismatch(a, b) = throw(ArgumentError("Dynkin types $a and $b differ"))
 
 """
-    TypeA{N} <: SimpleDynkinType
+    TypeA(N) -> DynkinType
 
 Dynkin type ``\\mathrm{A}_N``: the root-system type of
 ``\\mathfrak{sl}_{N+1}(\\mathbb{C})`` and groups isogenous to
@@ -54,21 +161,13 @@ Dynkin type ``\\mathrm{A}_N``: the root-system type of
 ```jldoctest
 julia> using Semisimple
 
-julia> rank(TypeA{3})
+julia> rank(TypeA(3))
 3
 ```
 """
-struct TypeA{N} <: SimpleDynkinType
-  function TypeA{N}() where {N}
-    N::Int
-    N >= 1 || throw(ArgumentError("TypeA{N} requires N ≥ 1, got N=$N"))
-    new{N}()
-  end
-end
-TypeA(n::Integer) = TypeA{Int(n)}()
-
+TypeA(n::Integer) = DynkinType(Factor[('A', Int(n))])
 """
-    TypeB{N} <: SimpleDynkinType
+    TypeB(N) -> DynkinType
 
 Dynkin type ``\\mathrm{B}_N``: the root-system type of
 ``\\mathfrak{so}_{2N+1}(\\mathbb{C})`` and groups isogenous to
@@ -78,21 +177,13 @@ Dynkin type ``\\mathrm{B}_N``: the root-system type of
 ```jldoctest
 julia> using Semisimple
 
-julia> rank(TypeB{3})
+julia> rank(TypeB(3))
 3
 ```
 """
-struct TypeB{N} <: SimpleDynkinType
-  function TypeB{N}() where {N}
-    N::Int
-    N >= 2 || throw(ArgumentError("TypeB{N} requires N ≥ 2, got N=$N"))
-    new{N}()
-  end
-end
-TypeB(n::Integer) = TypeB{Int(n)}()
-
+TypeB(n::Integer) = DynkinType(Factor[('B', Int(n))])
 """
-    TypeC{N} <: SimpleDynkinType
+    TypeC(N) -> DynkinType
 
 Dynkin type ``\\mathrm{C}_N``: the root-system type of
 ``\\mathfrak{sp}_{2N}(\\mathbb{C})`` and groups isogenous to
@@ -102,21 +193,13 @@ Dynkin type ``\\mathrm{C}_N``: the root-system type of
 ```jldoctest
 julia> using Semisimple
 
-julia> rank(TypeC{3})
+julia> rank(TypeC(3))
 3
 ```
 """
-struct TypeC{N} <: SimpleDynkinType
-  function TypeC{N}() where {N}
-    N::Int
-    N >= 2 || throw(ArgumentError("TypeC{N} requires N ≥ 2, got N=$N"))
-    new{N}()
-  end
-end
-TypeC(n::Integer) = TypeC{Int(n)}()
-
+TypeC(n::Integer) = DynkinType(Factor[('C', Int(n))])
 """
-    TypeD{N} <: SimpleDynkinType
+    TypeD(N) -> DynkinType
 
 Dynkin type ``\\mathrm{D}_N``: the root-system type of
 ``\\mathfrak{so}_{2N}(\\mathbb{C})`` and groups isogenous to
@@ -126,23 +209,13 @@ Dynkin type ``\\mathrm{D}_N``: the root-system type of
 ```jldoctest
 julia> using Semisimple
 
-julia> rank(TypeD{4})
+julia> rank(TypeD(4))
 4
 ```
 """
-struct TypeD{N} <: SimpleDynkinType
-  function TypeD{N}() where {N}
-    N::Int
-    N >= 3 || throw(ArgumentError("TypeD{N} requires N ≥ 3, got N=$N"))
-    new{N}()
-  end
-end
-TypeD(n::Integer) = TypeD{Int(n)}()
-
-# ─── Exceptional types ──────────────────────────────────────────────────────
-
+TypeD(n::Integer) = DynkinType(Factor[('D', Int(n))])
 """
-    TypeE{N} <: SimpleDynkinType
+    TypeE(N) -> DynkinType
 
 Exceptional Dynkin type ``\\mathrm{E}_N`` for ``N \\in \\{6,7,8\\}``.
 
@@ -150,172 +223,34 @@ Exceptional Dynkin type ``\\mathrm{E}_N`` for ``N \\in \\{6,7,8\\}``.
 ```jldoctest
 julia> using Semisimple
 
-julia> n_positive_roots(TypeE{6})
+julia> n_positive_roots(TypeE(6))
 36
 ```
 """
-struct TypeE{N} <: SimpleDynkinType
-  function TypeE{N}() where {N}
-    N::Int
-    N in (6, 7, 8) || throw(ArgumentError("TypeE{N} requires N ∈ {6,7,8}, got N=$N"))
-    new{N}()
-  end
-end
-TypeE(n::Integer) = TypeE{Int(n)}()
-
+TypeE(n::Integer) = DynkinType(Factor[('E', Int(n))])
 """
-    TypeF4 <: SimpleDynkinType
-
-Exceptional Dynkin type ``\\mathrm{F}_4``.
-
-# Examples
-```jldoctest
-julia> using Semisimple
-
-julia> rank(TypeF4)
-4
-```
-"""
-struct TypeF4 <: SimpleDynkinType end
-
-"""
-    TypeG2 <: SimpleDynkinType
-
-Exceptional Dynkin type ``\\mathrm{G}_2``.
-
-# Examples
-```jldoctest
-julia> using Semisimple
-
-julia> rank(TypeG2)
-2
-```
-"""
-struct TypeG2 <: SimpleDynkinType end
-
-# ─── Product (semisimple) types ──────────────────────────────────────────────
-
-"""
-    ProductDynkinType{Ts} <: DynkinType
+    ProductDynkinType(types::DynkinType...) -> DynkinType
 
 Product of simple Dynkin types, representing a semisimple Lie algebra.
-`Ts` is a `Tuple` type of `SimpleDynkinType` subtypes.
+The factors of a product type among `types` are included separately.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
 
-julia> ProductDynkinType{Tuple{TypeA{3}, TypeD{5}, TypeE{6}}}()   # A3 × D5 × E6
+julia> ProductDynkinType(TypeA(3), TypeD(5), TypeE(6))   # A3 × D5 × E6
 A3 × D5 × E6
 ```
 """
-struct ProductDynkinType{Ts<:Tuple} <: DynkinType
-  function ProductDynkinType{Ts}() where {Ts<:Tuple}
-    # Validate all components are SimpleDynkinType
-    for T in Ts.parameters
-      T <: SimpleDynkinType || throw(ArgumentError("$T is not a SimpleDynkinType"))
-      check_dynkin_type(T)
-    end
-    new{Ts}()
-  end
-end
+ProductDynkinType(types::DynkinType...) =
+  DynkinType(reduce(vcat, (t.factors for t in types)))
+
+is_simple(dt::DynkinType) = n_components(dt) == 1
+@inline isfam(dt::DynkinType, c::Char) = is_simple(dt) && first(only(dt.factors)) == c
+simple_factors(dt::DynkinType) = [DynkinType(Factor[f]) for f in dt.factors]
 
 """
-    ProductDynkinType(types::SimpleDynkinType...)
-
-Convenience constructor for product types from instances.
-"""
-function ProductDynkinType(types::SimpleDynkinType...)
-  Ts = Tuple{typeof.(types)...}
-  return ProductDynkinType{Ts}()
-end
-
-# ─── Type-level validation ─────────────────────────────────────────────────────
-
-is_valid_dynkin_type(::Type{TypeA{N}}) where {N} = N >= 1
-is_valid_dynkin_type(::Type{TypeB{N}}) where {N} = N >= 2
-is_valid_dynkin_type(::Type{TypeC{N}}) where {N} = N >= 2
-is_valid_dynkin_type(::Type{TypeD{N}}) where {N} = N >= 3
-is_valid_dynkin_type(::Type{TypeE{N}}) where {N} = N in (6, 7, 8)
-is_valid_dynkin_type(::Type{TypeF4}) = true
-is_valid_dynkin_type(::Type{TypeG2}) = true
-
-# `:foldable`: a pure function of the type, but the loop over heterogeneous
-# factors is otherwise re-run on every `rank` call instead of being folded.
-Base.@assume_effects :foldable function is_valid_dynkin_type(
-  ::Type{ProductDynkinType{Ts}}
-) where {Ts}
-  return all(T <: SimpleDynkinType && is_valid_dynkin_type(T) for T in Ts.parameters)
-end
-
-_invalid_dynkin_type_message(::Type{TypeA{N}}) where {N} =
-  "TypeA{$N} requires N ≥ 1, got N=$N"
-_invalid_dynkin_type_message(::Type{TypeB{N}}) where {N} =
-  "TypeB{$N} requires N ≥ 2, got N=$N"
-_invalid_dynkin_type_message(::Type{TypeC{N}}) where {N} =
-  "TypeC{$N} requires N ≥ 2, got N=$N"
-_invalid_dynkin_type_message(::Type{TypeD{N}}) where {N} =
-  "TypeD{$N} requires N ≥ 3, got N=$N"
-_invalid_dynkin_type_message(::Type{TypeE{N}}) where {N} =
-  "TypeE{$N} requires N ∈ {6,7,8}, got N=$N"
-_invalid_dynkin_type_message(::Type{TypeF4}) = "TypeF4 is valid"
-_invalid_dynkin_type_message(::Type{TypeG2}) = "TypeG2 is valid"
-
-function _invalid_dynkin_type_message(::Type{ProductDynkinType{Ts}}) where {Ts}
-  problems = String[]
-  for T in Ts.parameters
-    if !(T <: SimpleDynkinType)
-      push!(problems, "$T is not a SimpleDynkinType")
-    elseif !is_valid_dynkin_type(T)
-      push!(problems, _invalid_dynkin_type_message(T))
-    end
-  end
-  isempty(problems) && return "Invalid ProductDynkinType{$Ts}"
-  return "Invalid ProductDynkinType component(s): $(join(problems, "; "))"
-end
-
-@inline function check_dynkin_type(::Type{DT}) where {DT<:DynkinType}
-  is_valid_dynkin_type(DT) || throw(ArgumentError(_invalid_dynkin_type_message(DT)))
-  return DT
-end
-
-# ─── Assembling a type from its simple factors ───────────────────────────────
-
-# A single (family, rank) pair, e.g. (:A, 3), as the type TypeA{3}.  The rank
-# bounds are check_dynkin_type's, the single source of truth, except for F and
-# G, whose rank is not carried by the type and so cannot be checked there.
-function _simple_dynkin_type(fam::Symbol, rk::Int)
-  DT = if fam === :A
-    TypeA{rk}
-  elseif fam === :B
-    TypeB{rk}
-  elseif fam === :C
-    TypeC{rk}
-  elseif fam === :D
-    TypeD{rk}
-  elseif fam === :E
-    TypeE{rk}
-  elseif fam === :F
-    rk == 4 || throw(ArgumentError("type F exists only in rank 4, got rank $rk"))
-    TypeF4
-  elseif fam === :G
-    rk == 2 || throw(ArgumentError("type G exists only in rank 2, got rank $rk"))
-    TypeG2
-  else
-    throw(ArgumentError("unknown Dynkin family $fam"))
-  end
-  return check_dynkin_type(DT)
-end
-
-# One factor is returned as is, several are wrapped in a ProductDynkinType.
-function _combine_dynkin_factors(factors::AbstractVector{<:DataType})
-  isempty(factors) && throw(ArgumentError("need at least one Dynkin factor"))
-  length(factors) == 1 && return first(factors)
-  return ProductDynkinType{Tuple{factors...}}
-end
-
-"""
-    parse_dynkin_type(s::AbstractString) -> Type{<:DynkinType}
+    parse_dynkin_type(s::AbstractString) -> DynkinType
 
 Parse a Dynkin type written as usual, such as `"A3"` or `"A2xB3"`.
 
@@ -328,20 +263,19 @@ rank. The ranks accepted are exactly those naming a type this package will work 
 julia> using Semisimple
 
 julia> parse_dynkin_type("A3")
-TypeA{3}
+A3
 
 julia> parse_dynkin_type("A2xB3")
-ProductDynkinType{Tuple{TypeA{2}, TypeB{3}}}
+A2 × B3
 
 julia> parse_dynkin_type("E6")
-TypeE{6}
+E6
 ```
 """
 function parse_dynkin_type(s::AbstractString)
   stripped = strip(String(s))
   isempty(stripped) && throw(ArgumentError("empty Dynkin type string"))
-
-  factors = DataType[]
+  factors = Factor[]
   for part in split(stripped, r"[x×]")
     factor = strip(part)
     m = match(r"^([A-Ga-g])(\d+)$", factor)
@@ -351,90 +285,62 @@ function parse_dynkin_type(s::AbstractString)
         "expected something like \"A3\", \"B4\", \"E6\"",
       ),
     )
-
-    push!(
-      factors,
-      _simple_dynkin_type(Symbol(uppercase(m.captures[1])), parse(Int, m.captures[2])),
-    )
+    push!(factors, (only(uppercase(m.captures[1])), parse(Int, m.captures[2])))
   end
-
-  return _combine_dynkin_factors(factors)
+  DynkinType(factors)
 end
 
-# ─── Rank ────────────────────────────────────────────────────────────────────
-
 """
-    rank(::Type{DT}) where DT<:DynkinType -> Int
+    rank(DT::DynkinType) -> Int
 
 Return the rank (dimension of the Cartan subalgebra) of the Dynkin type `DT`.
-This is a compile-time constant.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
 
-julia> rank(TypeA{3})
+julia> rank(TypeA(3))
 3
 
-julia> rank(TypeE{8})
+julia> rank(TypeE(8))
 8
 ```
 """
-rank(::Type{TypeA{N}}) where {N} = (check_dynkin_type(TypeA{N}); N)
-rank(::Type{TypeB{N}}) where {N} = (check_dynkin_type(TypeB{N}); N)
-rank(::Type{TypeC{N}}) where {N} = (check_dynkin_type(TypeC{N}); N)
-rank(::Type{TypeD{N}}) where {N} = (check_dynkin_type(TypeD{N}); N)
-rank(::Type{TypeE{N}}) where {N} = (check_dynkin_type(TypeE{N}); N)
-rank(::Type{TypeF4}) = 4
-rank(::Type{TypeG2}) = 2
+rank(dt::DynkinType) = dt.rank
 
-Base.@assume_effects :foldable function rank(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return sum(rank, fieldtypes(Ts))
-end
-
-# Instance versions
-rank(dt::DynkinType) = rank(typeof(dt))
-
-# ─── Number of positive roots ───────────────────────────────────────────────
-
+_npos((c, n)::Factor) =
+  if c == 'A'
+    n * (n + 1) ÷ 2
+  elseif c == 'B' || c == 'C'
+    n^2
+  elseif c == 'D'
+    n * (n - 1)
+  elseif c == 'E'
+    (36, 63, 120)[n - 5]
+  elseif c == 'F'
+    24
+  else
+    6
+  end
 """
-    n_positive_roots(::Type{DT}) -> Int
+    n_positive_roots(DT::DynkinType) -> Int
 
-Number of positive roots for a simple Dynkin type.
+Number of positive roots for a simple or product Dynkin type.
 
 # Examples
 ```jldoctest
 julia> using Semisimple
 
-julia> n_positive_roots(TypeA{3})
+julia> n_positive_roots(TypeA(3))
 6
 
-julia> n_positive_roots(TypeE{8})
+julia> n_positive_roots(TypeE(8))
 120
 ```
 """
-n_positive_roots(::Type{TypeA{N}}) where {N} =
-  (check_dynkin_type(TypeA{N}); N * (N + 1) ÷ 2)
-n_positive_roots(::Type{TypeB{N}}) where {N} = (check_dynkin_type(TypeB{N}); N^2)
-n_positive_roots(::Type{TypeC{N}}) where {N} = (check_dynkin_type(TypeC{N}); N^2)
-n_positive_roots(::Type{TypeD{N}}) where {N} = (check_dynkin_type(TypeD{N}); N * (N - 1))
-n_positive_roots(::Type{TypeE{6}}) = 36
-n_positive_roots(::Type{TypeE{7}}) = 63
-n_positive_roots(::Type{TypeE{8}}) = 120
-n_positive_roots(::Type{TypeF4}) = 24
-n_positive_roots(::Type{TypeG2}) = 6
-
-function n_positive_roots(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return sum(n_positive_roots, fieldtypes(Ts))
-end
-
-n_positive_roots(dt::DynkinType) = n_positive_roots(typeof(dt))
-
+n_positive_roots(dt::DynkinType) = sum(_npos, dt.factors)
 """
-    dimension(::Type{DT}) -> Int
-    dimension(dt::DynkinType) -> Int
+    dimension(DT::DynkinType) -> Int
 
 Return the dimension of the semisimple Lie algebra of type `DT`.
 
@@ -449,23 +355,20 @@ Note: for the adjoint representation dimension (same number), use
 ```jldoctest
 julia> using Semisimple
 
-julia> dimension(TypeA{3})  # sl_4(C) has dimension 15
+julia> dimension(TypeA(3))  # sl_4(C) has dimension 15
 15
 
-julia> dimension(TypeE{8})  # e_8(C) has dimension 248
+julia> dimension(TypeE(8))  # e_8(C) has dimension 248
 248
 
-julia> dimension(ProductDynkinType{Tuple{TypeA{1}, TypeA{1}}}())  # sl_2(C) ⊕ sl_2(C)
+julia> dimension(ProductDynkinType(TypeA(1), TypeA(1)))  # sl_2(C) ⊕ sl_2(C)
 6
 ```
 """
-dimension(::Type{DT}) where {DT<:DynkinType} = rank(DT) + 2 * n_positive_roots(DT)
-dimension(dt::DynkinType) = dimension(typeof(dt))
-
-# ─── Component access for product types ─────────────────────────────────────
+dimension(dt::DynkinType) = rank(dt) + 2 * n_positive_roots(dt)
 
 """
-    n_components(::Type{ProductDynkinType{Ts}}) -> Int
+    n_components(DT::DynkinType) -> Int
 
 Number of simple factors in a product type.
 
@@ -473,20 +376,13 @@ Number of simple factors in a product type.
 ```jldoctest
 julia> using Semisimple
 
-julia> n_components(ProductDynkinType{Tuple{TypeA{2}, TypeB{2}}})
+julia> n_components(ProductDynkinType(TypeA(2), TypeB(2)))
 2
 ```
 """
-function n_components(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return length(fieldtypes(Ts))
-end
-
-n_components(::Type{<:SimpleDynkinType}) = 1
-n_components(dt::DynkinType) = n_components(typeof(dt))
-
+n_components(dt::DynkinType) = length(dt.factors)
 """
-    component_type(::Type{ProductDynkinType{Ts}}, i::Integer) -> Type
+    component_type(DT::DynkinType, i::Integer) -> DynkinType
 
 Return the `i`-th simple Dynkin type in a product.
 
@@ -494,22 +390,18 @@ Return the `i`-th simple Dynkin type in a product.
 ```jldoctest
 julia> using Semisimple
 
-julia> PT = ProductDynkinType{Tuple{TypeA{2}, TypeB{2}}};
+julia> PT = ProductDynkinType(TypeA(2), TypeB(2));
 
 julia> component_type(PT, 1)
-TypeA{2}
+A2
 
 julia> component_type(PT, 2)
-TypeB{2}
+B2
 ```
 """
-function component_type(::Type{ProductDynkinType{Ts}}, i::Integer) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return fieldtypes(Ts)[i]
-end
-
+component_type(dt::DynkinType, i::Integer) = DynkinType(Factor[dt.factors[i]])
 """
-    component_ranks(::Type{ProductDynkinType{Ts}}) -> Tuple
+    component_ranks(DT::DynkinType) -> Tuple
 
 Return a tuple of ranks of the components.
 
@@ -517,17 +409,13 @@ Return a tuple of ranks of the components.
 ```jldoctest
 julia> using Semisimple
 
-julia> component_ranks(ProductDynkinType{Tuple{TypeA{2}, TypeB{3}}})
+julia> component_ranks(ProductDynkinType(TypeA(2), TypeB(3)))
 (2, 3)
 ```
 """
-function component_ranks(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return map(rank, fieldtypes(Ts))
-end
-
+component_ranks(dt::DynkinType) = Tuple(last.(dt.factors))
 """
-    component_offsets(::Type{ProductDynkinType{Ts}}) -> Tuple
+    component_offsets(DT::DynkinType) -> Tuple
 
 Return a tuple of starting index offsets for each component in the product type.
 The i-th component occupies indices offset[i]+1 : offset[i]+rank(component_i).
@@ -536,33 +424,11 @@ The i-th component occupies indices offset[i]+1 : offset[i]+rank(component_i).
 ```jldoctest
 julia> using Semisimple
 
-julia> component_offsets(ProductDynkinType{Tuple{TypeA{2}, TypeB{3}}})
+julia> component_offsets(ProductDynkinType(TypeA(2), TypeB(3)))
 (0, 2)
 ```
 """
-function component_offsets(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  rs = map(rank, fieldtypes(Ts))
-  return ntuple(i -> i == 1 ? 0 : sum(rs[j] for j in 1:(i - 1)), length(rs))
-end
-
-# ─── Display ─────────────────────────────────────────────────────────────────
-
-_type_name(::Type{TypeA{N}}) where {N} = "A$N"
-_type_name(::Type{TypeB{N}}) where {N} = "B$N"
-_type_name(::Type{TypeC{N}}) where {N} = "C$N"
-_type_name(::Type{TypeD{N}}) where {N} = "D$N"
-_type_name(::Type{TypeE{N}}) where {N} = "E$N"
-_type_name(::Type{TypeF4}) = "F4"
-_type_name(::Type{TypeG2}) = "G2"
-
-@generated function _type_name(::Type{ProductDynkinType{Ts}}) where {Ts}
-  names = [_type_name(T) for T in Ts.parameters]
-  return join(names, " × ")
-end
-
-Base.show(io::IO, dt::SimpleDynkinType) = print(io, _type_name(typeof(dt)))
-Base.show(io::IO, dt::ProductDynkinType) = print(io, _type_name(typeof(dt)))
+component_offsets(dt::DynkinType) = Tuple(cumsum([0; last.(dt.factors)[1:(end - 1)]]))
 
 # ─── Dynkin diagrams ─────────────────────────────────────────────────────────
 
@@ -580,14 +446,13 @@ See also: [`dynkin_diagram`](@ref).
 ```jldoctest
 julia> using Semisimple
 
-julia> occursin(Char(10), string(dynkin_diagram(TypeA{2})))
+julia> occursin(Char(10), string(dynkin_diagram(TypeA(2))))
 true
 ```
 """
 struct DynkinDiagram
   str::String
 end
-
 Base.show(io::IO, d::DynkinDiagram) = print(io, d.str)
 Base.show(io::IO, ::MIME"text/plain", d::DynkinDiagram) = print(io, d.str)
 Base.:(==)(a::DynkinDiagram, b::DynkinDiagram) = a.str == b.str
@@ -599,9 +464,29 @@ Base.hash(d::DynkinDiagram, h::UInt) = hash(d.str, h)
 # Nodes are drawn four columns apart.
 _diagram_labels(nodes) = rstrip(join(rpad(i, 4) for i in nodes))
 
+function _diagram((c, N)::Factor)
+  c == 'F' && return "○───○═>═○───○\n1   2   3   4"
+  c == 'G' && return "○≡<≡○\n1   2"
+  if c == 'D'
+    prefix = " "^(4 * (N - 2)) * "○ $N"
+    fork = " "^(4 * (N - 2) - 1) * "/"
+    return prefix * "\n" * fork * "\n" * join(fill("○", N - 1), "───") * "\n" *
+           _diagram_labels(1:(N - 1))
+  elseif c == 'E'
+    main = join(fill("○", N - 1), "───")
+    return " "^8 * "○ 2\n" * " "^8 * "|\n" * main * "\n" * _diagram_labels([1; 3:N])
+  end
+  nodes = if c == 'A'
+    join(fill("○", N), "───")
+  else
+    arrow = c == 'B' ? "═>═○" : "═<═○"
+    N == 2 ? "○" * arrow : join(fill("○", N - 1), "───") * arrow
+  end
+  nodes * "\n" * _diagram_labels(1:N)
+end
+
 """
-    dynkin_diagram(::Type{DT}) -> DynkinDiagram
-    dynkin_diagram(dt::DynkinType) -> DynkinDiagram
+    dynkin_diagram(DT::DynkinType) -> DynkinDiagram
 
 Return the Dynkin diagram for the given type as a [`DynkinDiagram`](@ref),
 following Bourbaki conventions. The result pretty-prints automatically in
@@ -611,11 +496,11 @@ the REPL; call `string` to recover the raw multi-line string.
 ```jldoctest
 julia> using Semisimple
 
-julia> dynkin_diagram(TypeA{4})
+julia> dynkin_diagram(TypeA(4))
 ○───○───○───○
 1   2   3   4
 
-julia> dynkin_diagram(TypeB{3})
+julia> dynkin_diagram(TypeB(3))
 ○───○═>═○
 1   2   3
 
@@ -624,84 +509,9 @@ julia> dynkin_diagram(TypeG2)
 1   2
 ```
 """
-function dynkin_diagram(::Type{TypeA{N}}) where {N}
-  check_dynkin_type(TypeA{N})
-  nodes = join(fill("○", N), "───")
-  labels = _diagram_labels(1:N)
-  return DynkinDiagram(nodes * "\n" * labels)
-end
-
-function dynkin_diagram(::Type{TypeB{N}}) where {N}
-  check_dynkin_type(TypeB{N})
-  # B_n: ○───○───…───○=>=○  (double bond with arrow to last)
-  if N == 2
-    nodes = "○═>═○"
+dynkin_diagram(dt::DynkinType) =
+  if is_simple(dt)
+    DynkinDiagram(_diagram(only(dt.factors)))
   else
-    nodes = join(fill("○", N - 1), "───") * "═>═○"
+    DynkinDiagram(join(("$(f[1])$(f[2]):\n" * _diagram(f) for f in dt.factors), "\n\n"))
   end
-  labels = _diagram_labels(1:N)
-  return DynkinDiagram(nodes * "\n" * labels)
-end
-
-function dynkin_diagram(::Type{TypeC{N}}) where {N}
-  check_dynkin_type(TypeC{N})
-  # C_n: ○───○───…───○=<=○  (double bond with arrow from last)
-  if N == 2
-    nodes = "○═<═○"
-  else
-    nodes = join(fill("○", N - 1), "───") * "═<═○"
-  end
-  labels = _diagram_labels(1:N)
-  return DynkinDiagram(nodes * "\n" * labels)
-end
-
-function dynkin_diagram(::Type{TypeD{N}}) where {N}
-  check_dynkin_type(TypeD{N})
-  # D_n: linear chain 1..N-2, then fork to N-1 and N at node N-2
-  # Bourbaki layout:
-  #          ○ N
-  #         /
-  # ○──○──...──○──○
-  # 1  2     N-2 N-1
-  prefix = " "^(4 * (N - 2)) * "○ $N"
-  fork = " "^(4 * (N - 2) - 1) * "/"
-  main = join(fill("○", N - 1), "───")
-  main_labels = _diagram_labels(1:(N - 1))
-  return DynkinDiagram(prefix * "\n" * fork * "\n" * main * "\n" * main_labels)
-end
-
-function dynkin_diagram(::Type{TypeE{N}}) where {N}
-  check_dynkin_type(TypeE{N})
-  # E_n (n=6,7,8): linear chain 1,3,4,5,...,n with node 2 branching from node 4
-  # Bourbaki:
-  #         ○ 2
-  #         |
-  # ○───○───○───○───○  (for E6: nodes 1,3,4,5,6)
-  # 1   3   4   5   6
-  n_main = N - 1  # nodes on main chain: 1, 3, 4, 5, ..., N
-  main = join(fill("○", n_main), "───")
-  main_labels = _diagram_labels([1; 3:N])
-  # Node 2 branches from the 3rd position (node 4, which is at index 3 in main chain)
-  indent = 8  # position of node 4 = 2 nodes * 4 chars each
-  top = " "^indent * "○ 2"
-  branch = " "^indent * "|"
-  return DynkinDiagram(top * "\n" * branch * "\n" * main * "\n" * main_labels)
-end
-
-function dynkin_diagram(::Type{TypeF4})
-  return DynkinDiagram("○───○═>═○───○\n1   2   3   4")
-end
-
-function dynkin_diagram(::Type{TypeG2})
-  return DynkinDiagram("○≡<≡○\n1   2")
-end
-
-function dynkin_diagram(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  diagrams = [dynkin_diagram(T).str for T in Ts.parameters]
-  labels = [_type_name(T) for T in Ts.parameters]
-  parts = [labels[i] * ":\n" * diagrams[i] for i in eachindex(diagrams)]
-  return DynkinDiagram(join(parts, "\n\n"))
-end
-
-dynkin_diagram(dt::DynkinType) = dynkin_diagram(typeof(dt))

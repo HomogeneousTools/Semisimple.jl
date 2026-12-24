@@ -15,9 +15,9 @@ and highest-weight representation-theoretic operations.
 
 | Module | Highlights |
 |---|---|
-| **DynkinTypes** | Type-level classification `TypeA{N}`, …, `TypeG2`, `ProductDynkinType` |
-| **CartanMatrix** | Compile-time `@generated` Cartan matrices, symmetrizers, bilinear forms |
-| **RootSystem** | Positive roots, coroots, reflection tables (immutable singletons) |
+| **DynkinTypes** | Classification `TypeA(N)`, …, `TypeG2`, `ProductDynkinType` |
+| **CartanMatrix** | Cartan matrices, symmetrizers, bilinear forms |
+| **RootSystem** | Positive roots, coroots, reflection tables |
 | **WeightLattice** | Fundamental weights, Weyl vector, dominance, conjugation to dominant chamber |
 | **WeylGroup** | Reduced words, multiplication via reflection tables, orbits, Weyl dimension formula, Borel–Weil–Bott |
 | **Characters** | `WeylCharacter` (representation ring), Freudenthal formula, Brauer–Klimyk tensor products, Adams operators, symmetric/exterior powers |
@@ -34,7 +34,7 @@ module, but the emphasis is different. OSCAR stable provides intentionally
 minimal combinatorial scaffolding: Cartan matrices, root systems, Weyl groups,
 and weight lattices, represented with OSCAR/AbstractAlgebra parent objects and
 integer matrices. Semisimple.jl focuses on finite-type complex semisimple root data
-with type-level Dynkin types, `StaticArrays`-based weights and roots, optimized
+with optimized
 Weyl orbit traversal, and highest-weight representation-ring computations.
 
 OSCAR's [experimental Lie Algebras](https://docs.oscar-system.org/stable/Experimental/LieAlgebras/introduction/)
@@ -81,8 +81,8 @@ julia --project=.
 using Semisimple
 
 # Fundamental weights of A₃
-ω1 = fundamental_weight(TypeA{3}, 1)
-ω2 = fundamental_weight(TypeA{3}, 2)
+ω1 = fundamental_weight(TypeA(3), 1)
+ω2 = fundamental_weight(TypeA(3), 2)
 
 # Dimension of the standard representation
 degree(ω1)   # 4
@@ -94,9 +94,9 @@ tensor_product(ω1, ω1)
 Sym(3, ω1)    # Sym³(standard rep)
 ⋀(2, ω1)      # ⋀²(standard rep) = V(ω2)
 
-# Weyl orbit and dimension
-length(weyl_orbit(TypeA{3}, ω1))   # 4
-weyl_order(TypeA{3})               # 24
+# Weyl orbit and group order
+length(weyl_orbit(ω1))   # 4
+weyl_order(TypeA(3))     # 24
 
 # Virtual (Weyl) characters and the representation ring
 V = WeylCharacter(ω1)
@@ -144,12 +144,12 @@ regression tracking.
 
 ## Dependencies
 
-- [StaticArrays.jl](https://github.com/JuliaArrays/StaticArrays.jl) — fixed-size arrays for compile-time root/weight data
 - [LRUCache.jl](https://github.com/JuliaCollections/LRUCache.jl) — bounded LRU caches for memoised computations
 - [PrecompileTools.jl](https://github.com/JuliaLang/PrecompileTools.jl) — precompilation workloads for fast first-call latency
 - [Preferences.jl](https://github.com/JuliaPackaging/Preferences.jl) — persistent per-environment configuration
 - [LinearAlgebra](https://docs.julialang.org/en/v1/stdlib/LinearAlgebra/) (stdlib)
 - [BenchmarkTools.jl](https://github.com/JuliaCI/BenchmarkTools.jl) — benchmarking (test/benchmark only)
+- [StaticArrays.jl](https://github.com/JuliaArrays/StaticArrays.jl) — static vectors as input (test only)
 - [Aqua.jl](https://github.com/JuliaTesting/Aqua.jl) — package quality checks (test only)
 - [Documenter.jl](https://github.com/JuliaDocs/Documenter.jl) — documentation and doctests (docs only)
 

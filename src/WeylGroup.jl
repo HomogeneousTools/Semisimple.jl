@@ -1,27 +1,17 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-#  Weyl groups — group elements, multiplication, actions on roots and weights
-#
-#  Weyl group elements are stored as reduced words (sequences of simple
-#  reflection indices).  The reflection table from RootSystem is used for
-#  efficient multiplication and normalization.
-# ═══════════════════════════════════════════════════════════════════════════════
+# Weyl groups: elements are reduced words.
 
 export WeylGroup, WeylGroupElem
 export weyl_group, root_system, gens, gen, longest_element
 export word, weyl_order
 export weyl_orbit, dominant_weights
-export degree, weyl_dimension
+export degree
 export is_singular
 export right_descent_set, left_descent_set
 export bruhat_leq, bruhat_descendants
 export right_coset_reps, left_coset_reps
 
-# ═══════════════════════════════════════════════════════════════════════════════
-#  WeylGroup
-# ═══════════════════════════════════════════════════════════════════════════════
-
 """
-    WeylGroup{DT,R}
+    WeylGroup
 
 The Weyl group of a root system of Dynkin type `DT` with rank `R`.
 
@@ -32,16 +22,19 @@ of the Weyl group element `x` on the weight or root `λ`.
 ```jldoctest
 julia> using Semisimple
 
-julia> weyl_order(TypeA{2})
+julia> weyl_order(TypeA(2))
 6
 ```
 """
-struct WeylGroup{DT<:DynkinType,R}
-  root_system::RootSystem{DT,R}
+struct WeylGroup
+  type::DynkinType
+  refl::Matrix{UInt}
 end
+Base.:(==)(a::WeylGroup, b::WeylGroup) = a.type == b.type
+Base.hash(a::WeylGroup, h::UInt) = hash(a.type, h)
 
 """
-    weyl_group(::Type{DT}) -> WeylGroup{DT}
+    weyl_group(DT::DynkinType) -> WeylGroup
 
 Construct the Weyl group for the given Dynkin type.
 
@@ -49,18 +42,11 @@ Construct the Weyl group for the given Dynkin type.
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2})
+julia> W = weyl_group(TypeA(2))
 Weyl group of type A2
 ```
 """
-function weyl_group(::Type{DT}) where {DT<:DynkinType}
-  check_dynkin_type(DT)
-  RS = RootSystem(DT)
-  return WeylGroup{DT,rank(DT)}(RS)
-end
-
-weyl_group(dt::DynkinType) = weyl_group(typeof(dt))
-
+weyl_group(dt::DynkinType) = WeylGroup(dt, _rootdata(dt).refl)
 """
     root_system(W::WeylGroup) -> RootSystem
 
@@ -70,22 +56,15 @@ Return the root system underlying the Weyl group `W`.
 ```jldoctest
 julia> using Semisimple
 
-julia> root_system(weyl_group(TypeA{2}))
+julia> root_system(weyl_group(TypeA(2)))
 Root system of type A2, rank 2 with 3 positive roots
 ```
 """
-root_system(W::WeylGroup) = W.root_system
-
-function Base.show(io::IO, W::WeylGroup{DT,R}) where {DT,R}
-  print(io, "Weyl group of type $(_type_name(DT))")
-end
-
-# ═══════════════════════════════════════════════════════════════════════════════
-#  WeylGroupElem — stored as a reduced word in simple reflections
-# ═══════════════════════════════════════════════════════════════════════════════
+root_system(W::WeylGroup) = RootSystem(W.type)
+Base.show(io::IO, W::WeylGroup) = print(io, "Weyl group of type $(W.type)")
 
 """
-    WeylGroupElem{DT,R}
+    WeylGroupElem
 
 An element of the Weyl group, stored as a reduced word (vector of simple
 reflection indices).
@@ -94,20 +73,18 @@ reflection indices).
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> W([1, 2])
 s1 * s2
 ```
 """
-struct WeylGroupElem{DT<:DynkinType,R}
-  parent::WeylGroup{DT,R}
-  word::Vector{UInt8}  # reduced word in simple reflections
+struct WeylGroupElem
+  parent::WeylGroup
+  word::Vector{UInt8}
 end
-
 Base.parent(x::WeylGroupElem) = x.parent
-Base.copy(x::WeylGroupElem{DT,R}) where {DT,R} = WeylGroupElem{DT,R}(x.parent, copy(x.word))
-
+Base.copy(x::WeylGroupElem) = WeylGroupElem(x.parent, copy(x.word))
 """
     word(x::WeylGroupElem) -> Vector{UInt8}
 
@@ -117,7 +94,7 @@ Return the reduced word of `x`.
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> word(W([1, 2]))
 2-element Vector{UInt8}:
@@ -126,34 +103,23 @@ julia> word(W([1, 2]))
 ```
 """
 word(x::WeylGroupElem) = x.word
-
 """
     Base.length(x::WeylGroupElem) -> Int
 
 Return the length (number of simple reflections) of `x`.
 """
 Base.length(x::WeylGroupElem) = length(x.word)
-
-Base.:(==)(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R} =
-  x.word == y.word
+Base.:(==)(x::WeylGroupElem, y::WeylGroupElem) = x.parent == y.parent && x.word == y.word
 Base.hash(x::WeylGroupElem, h::UInt) = hash(x.word, h)
-
-function Base.show(io::IO, x::WeylGroupElem)
-  if isempty(x.word)
-    print(io, "id")
-  else
-    print(io, join(["s$(i)" for i in x.word], " * "))
-  end
-end
+Base.show(io::IO, x::WeylGroupElem) =
+  print(io, isempty(x.word) ? "id" : join(("s$(i)" for i in x.word), " * "))
 
 Base.broadcastable(
   x::Union{WeightLatticeElem,RootSpaceElem,WeylGroupElem,RootSystem,WeylGroup}
 ) = Ref(x)
 
-# ─── Construction ────────────────────────────────────────────────────────────
-
 """
-    (W::WeylGroup{DT,R})(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
+    (W::WeylGroup)(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
 
 Construct a Weyl group element from a word in simple reflections.
 If `normalize=true`, reduces the word to short-lex normal form. With
@@ -163,27 +129,24 @@ If `normalize=true`, reduces the word to short-lex normal form. With
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> W([1, 1])
 id
 ```
 """
-function (W::WeylGroup{DT,R})(word_in::Vector{<:Integer}; normalize::Bool=true) where {DT,R}
+function (W::WeylGroup)(word_in::Vector{<:Integer}; normalize::Bool=true)
+  R = rank(W.type)
   for s in word_in
     1 <= s <= R || throw(ArgumentError("Generator index $s out of range 1:$R"))
   end
-  if !normalize
-    return WeylGroupElem{DT,R}(W, UInt8.(word_in))
-  end
-  # Build up element one generator at a time using rmul!
-  x = WeylGroupElem{DT,R}(W, UInt8[])
+  normalize || return WeylGroupElem(W, UInt8.(word_in))
+  x = one(W)
   for s in word_in
     rmul!(x, UInt8(s))
   end
   return x
 end
-
 """
     one(W::WeylGroup) -> WeylGroupElem
 
@@ -193,12 +156,11 @@ Return the identity element.
 ```jldoctest
 julia> using Semisimple
 
-julia> one(weyl_group(TypeA{2}))
+julia> one(weyl_group(TypeA(2)))
 id
 ```
 """
-Base.one(W::WeylGroup{DT,R}) where {DT,R} = WeylGroupElem{DT,R}(W, UInt8[])
-
+Base.one(W::WeylGroup) = WeylGroupElem(W, UInt8[])
 """
     gen(W::WeylGroup, i) -> WeylGroupElem
 
@@ -208,15 +170,15 @@ Return the `i`-th simple reflection.
 ```jldoctest
 julia> using Semisimple
 
-julia> gen(weyl_group(TypeA{2}), 1)
+julia> gen(weyl_group(TypeA(2)), 1)
 s1
 ```
 """
-function gen(W::WeylGroup{DT,R}, i::Integer) where {DT,R}
-  1 <= i <= R || throw(ArgumentError("Generator index $i out of range 1:$R"))
-  return WeylGroupElem{DT,R}(W, UInt8[i])
+function gen(W::WeylGroup, i::Integer)
+  1 <= i <= rank(W.type) ||
+    throw(ArgumentError("Generator index $i out of range 1:$(rank(W.type))"))
+  return WeylGroupElem(W, UInt8[i])
 end
-
 """
     gens(W::WeylGroup) -> Vector{WeylGroupElem}
 
@@ -226,15 +188,13 @@ Return all simple reflections.
 ```jldoctest
 julia> using Semisimple
 
-julia> gens(weyl_group(TypeA{2}))
-2-element Vector{WeylGroupElem{TypeA{2}, 2}}:
+julia> gens(weyl_group(TypeA(2)))
+2-element Vector{WeylGroupElem}:
  s1
  s2
 ```
 """
-gens(W::WeylGroup{DT,R}) where {DT,R} = [gen(W, i) for i in 1:R]
-
-# ─── Right multiplication by a simple reflection ────────────────────────────
+gens(W::WeylGroup) = [gen(W, i) for i in 1:rank(W.type)]
 
 """
     rmul!(x::WeylGroupElem, s::UInt8) -> WeylGroupElem
@@ -244,17 +204,9 @@ the reduced word in short-lex normal form.
 
 Uses the reflection table from the root system.
 """
-function rmul!(x::WeylGroupElem{DT,R}, s::UInt8) where {DT,R}
-  W = parent(x)
-  RS = W.root_system
-  refl = RS.refl
-
-  b, pos, letter = _explain_rmul(x, s, refl, R)
-  if b
-    insert!(x.word, pos, letter)
-  else
-    deleteat!(x.word, pos)
-  end
+function rmul!(x::WeylGroupElem, s::UInt8)
+  b, pos, letter = _explain_rmul(x, s, parent(x).refl)
+  b ? insert!(x.word, pos, letter) : deleteat!(x.word, pos)
   return x
 end
 
@@ -265,118 +217,109 @@ Returns `(insert::Bool, position::Int, letter::UInt8)`:
 - if `insert=true`: insert `letter` at `position`
 - if `insert=false`: delete the element at `position`
 """
-function _explain_rmul(x::WeylGroupElem, s::UInt8, refl::AbstractMatrix{UInt}, rk::Integer)
+function _explain_rmul(x::WeylGroupElem, s::UInt8, refl::Matrix{UInt})
   insert_index = length(x.word) + 1
   insert_letter = s
-
-  root = UInt(s)  # track which root s maps to
+  root = UInt(s)
   for k in length(x.word):-1:1
-    if x.word[k] == root
-      # Found: xs_k = x with letter at k removed
-      return false, k, x.word[k]
-    end
-
-    # Apply reflection s_{word[k]} to root
+    x.word[k] == root && return false, k, x.word[k]
     root = refl[Int(x.word[k]), Int(root)]
     iszero(root) &&
       error("Reduced-word insertion invariant violated in right multiplication")
-
-    # Check if we have a better insertion point.
-    # Since word[k] is a simple root, if root < word[k] it must also be simple.
     if root < x.word[k]
       insert_index = k
       insert_letter = UInt8(root)
     end
   end
-
   return true, insert_index, insert_letter
 end
 
-# ─── Group operations ───────────────────────────────────────────────────────
-
-function Base.:*(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  result = WeylGroupElem{DT,R}(parent(x), copy(x.word))
+function Base.:*(x::WeylGroupElem, y::WeylGroupElem)
+  parent(x) == parent(y) ||
+    throw(ArgumentError("Cannot multiply elements from different Weyl groups"))
+  result = WeylGroupElem(parent(x), copy(x.word))
   for s in y.word
     rmul!(result, s)
   end
   return result
 end
-
-function Base.inv(x::WeylGroupElem{DT,R}) where {DT,R}
-  W = parent(x)
-  y = one(W)
+function Base.inv(x::WeylGroupElem)
+  y = one(parent(x))
   for s in Iterators.reverse(x.word)
     rmul!(y, s)
   end
   return y
 end
-
 Base.isone(x::WeylGroupElem) = isempty(x.word)
-
-@inline function _rmul_simple(x::WeylGroupElem{DT,R}, s::Int) where {DT,R}
-  y = WeylGroupElem{DT,R}(parent(x), copy(x.word))
-  rmul!(y, UInt8(s))
-  return y
-end
-
+_rmul_simple(x::WeylGroupElem, s::Int) =
+  rmul!(WeylGroupElem(parent(x), copy(x.word)), UInt8(s))
 function Base.:^(x::WeylGroupElem, n::Integer)
-  W = parent(x)
-  if n == 0
-    return one(W)
-  elseif n < 0
-    return inv(x)^(-n)
-  end
-  result = one(W)
+  n < 0 && return inv(x)^(-n)
+  result = one(parent(x))
   for _ in 1:n
     result = result * x
   end
   return result
 end
 
-# ─── Action on roots ────────────────────────────────────────────────────────
-
 """
-    *(r::RootSpaceElem{DT,R}, x::WeylGroupElem{DT,R}) -> RootSpaceElem{DT,R}
+    *(r::RootSpaceElem, x::WeylGroupElem) -> RootSpaceElem
 
 Right action of a Weyl group element on a root space element.
 """
-function Base.:*(r::RootSpaceElem{DT,R}, x::WeylGroupElem{DT,R}) where {DT,R}
-  C = cartan_matrix(DT)
-  v = MVector{R,Int}(r.vec)
-  for s in x.word
-    # s_s(v) = v - ⟨αₛ∨, v⟩ αₛ  where ⟨αₛ∨, v⟩ = ∑ⱼ C[s,j] vⱼ
-    pairing = sum(C[s, j] * v[j] for j in 1:R)
+function Base.:*(r::RootSpaceElem, x::WeylGroupElem)
+  C = _same(r.type, x.parent.type).cartan
+  R = length(r.vec)
+  v = copy(r.vec)
+  @inbounds for s in x.word
+    pairing = 0
+    for j in 1:R
+      pairing += C[s, j] * v[j]
+    end
     v[s] -= pairing
   end
-  return RootSpaceElem{DT,R}(SVector{R,Int}(v))
+  return _rse(r.type, v)
 end
 
-# ─── Action on weights ──────────────────────────────────────────────────────
-
-"""
-    *(w::WeightLatticeElem{DT,R}, x::WeylGroupElem{DT,R}) -> WeightLatticeElem{DT,R}
-
-Right action of a Weyl group element on a weight.
-"""
-function Base.:*(w::WeightLatticeElem{DT,R}, x::WeylGroupElem{DT,R}) where {DT,R}
-  C = cartan_matrix(DT)
-  v = MVector{R,Int}(w.vec)
-  for s in x.word
-    pairing = v[s]  # ⟨αₛ∨, λ⟩ = λₛ in fundamental weight coords
+function _act(w::WeightLatticeElem, word::Vector{UInt8})
+  C = w.type.cartan
+  R = length(w.vec)
+  v = copy(w.vec)
+  @inbounds for s in word
+    pairing = v[s]
     for j in 1:R
       v[j] -= pairing * C[j, s]
     end
   end
-  return WeightLatticeElem{DT,R}(SVector{R,Int}(v))
+  return _wle(w.type, v)
 end
-
-# ─── Longest element ────────────────────────────────────────────────────────
-
-const _longest_element_cache = Dict{Type,Any}()
-const _longest_element_lock = ReentrantLock()
-
 """
-    longest_element(W::WeylGroup{DT,R}) -> WeylGroupElem{DT,R}
+    *(w::WeightLatticeElem, x::WeylGroupElem) -> WeightLatticeElem
+
+Right action of a Weyl group element on a weight.
+"""
+Base.:*(w::WeightLatticeElem, x::WeylGroupElem) =
+  (_same(w.type, x.parent.type); _act(w, x.word))
+
+function _longest_word(W::WeylGroup)
+  dt = W.type
+  cached = @atomic :acquire dt.w0
+  cached === nothing || return cached
+  R, C = rank(dt), dt.cartan
+  w0 = one(W)
+  wt = ones(Int, R)
+  while (s = findfirst(>(0), wt)) !== nothing
+    rmul!(w0, UInt8(s))
+    pairing = wt[s]
+    for j in 1:R
+      wt[j] -= pairing * C[j, s]
+    end
+  end
+  @atomic :release dt.w0 = w0.word
+  return w0.word
+end
+"""
+    longest_element(W::WeylGroup) -> WeylGroupElem
 
 Compute the longest element w0 of the Weyl group.
 Uses the iterative algorithm: repeatedly find a simple reflection that increases length.
@@ -386,7 +329,7 @@ The result is cached per Dynkin type.
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> w0 = longest_element(W);
 
@@ -394,37 +337,7 @@ julia> length(w0)
 3
 ```
 """
-function longest_element(W::WeylGroup{DT,R}) where {DT,R}
-  lock(_longest_element_lock)
-  try
-    cached = _typedict_get(_longest_element_cache, DT)
-    cached === nothing || return copy(cached::WeylGroupElem{DT,R})
-    w0 = one(W)
-    wt = MVector{R,Int}(ntuple(j -> 1, R))
-    C = cartan_matrix(DT)
-    while true
-      found = false
-      for s in 1:R
-        if wt[s] > 0
-          rmul!(w0, UInt8(s))
-          pairing = wt[s]
-          for j in 1:R
-            wt[j] -= pairing * C[j, s]
-          end
-          found = true
-          break
-        end
-      end
-      found || break
-    end
-    _typedict_set!(_longest_element_cache, DT, copy(w0))
-    return w0
-  finally
-    unlock(_longest_element_lock)
-  end
-end
-
-# ─── Descent sets and Bruhat tools ──────────────────────────────────────────
+longest_element(W::WeylGroup) = WeylGroupElem(W, copy(_longest_word(W)))
 
 """
     right_descent_set(w::WeylGroupElem) -> Vector{Int}
@@ -436,22 +349,15 @@ Return the right descent set of `w`, i.e. the indices `i` such that
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> right_descent_set(W([1, 2]))
 1-element Vector{Int64}:
  2
 ```
 """
-function right_descent_set(w::WeylGroupElem{DT,R}) where {DT,R}
-  desc = Int[]
-  lw = length(w)
-  for i in 1:R
-    length(_rmul_simple(w, i)) < lw && push!(desc, i)
-  end
-  return desc
-end
-
+right_descent_set(w::WeylGroupElem) =
+  [i for i in 1:rank(w.parent.type) if length(_rmul_simple(w, i)) < length(w)]
 """
     left_descent_set(w::WeylGroupElem) -> Vector{Int}
 
@@ -462,16 +368,14 @@ Return the left descent set of `w`, i.e. the indices `i` such that
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> left_descent_set(W([1, 2]))
 1-element Vector{Int64}:
  1
 ```
 """
-function left_descent_set(w::WeylGroupElem)
-  right_descent_set(inv(w))
-end
+left_descent_set(w::WeylGroupElem) = right_descent_set(inv(w))
 
 """
     bruhat_leq(x::WeylGroupElem, y::WeylGroupElem) -> Bool
@@ -482,28 +386,22 @@ Return whether `x \\le y` in the (strong) Bruhat order.
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> bruhat_leq(gen(W, 1), W([1, 2]))
 true
 ```
 """
-function bruhat_leq(x::WeylGroupElem{DT,R}, y::WeylGroupElem{DT,R}) where {DT,R}
-  lx = length(x)
-  ly = length(y)
-  lx > ly && return false
+function bruhat_leq(x::WeylGroupElem, y::WeylGroupElem)
+  parent(x) == parent(y) ||
+    throw(ArgumentError("Cannot compare elements from different Weyl groups"))
+  length(x) > length(y) && return false
   x == y && return true
-
-  # Standard recursive criterion via right descents.
+  isempty(y.word) && return false
   s = first(right_descent_set(y))
   ys = _rmul_simple(y, s)
-  if s in right_descent_set(x)
-    return bruhat_leq(_rmul_simple(x, s), ys)
-  else
-    return bruhat_leq(x, ys)
-  end
+  bruhat_leq(s in right_descent_set(x) ? _rmul_simple(x, s) : x, ys)
 end
-
 """
     bruhat_descendants(w::WeylGroupElem) -> Vector{WeylGroupElem}
 
@@ -517,16 +415,14 @@ These are the elements covered by `w` in the right *weak* order. Each is also co
 ```jldoctest
 julia> using Semisimple
 
-julia> W = weyl_group(TypeA{2});
+julia> W = weyl_group(TypeA(2));
 
 julia> bruhat_descendants(W([1, 2]))
-1-element Vector{WeylGroupElem{TypeA{2}, 2}}:
+1-element Vector{WeylGroupElem}:
  s1
 ```
 """
-function bruhat_descendants(w::WeylGroupElem)
-  [_rmul_simple(w, s) for s in right_descent_set(w)]
-end
+bruhat_descendants(w::WeylGroupElem) = [_rmul_simple(w, s) for s in right_descent_set(w)]
 
 """
     right_coset_reps(W::WeylGroup, I::AbstractVector{<:Integer}) -> Vector{WeylGroupElem}
@@ -542,49 +438,38 @@ using ``O(|W/W_I| \\cdot R)`` weight reflections, independent of ``|W|``.
 ```jldoctest
 julia> using Semisimple
 
-julia> length(right_coset_reps(weyl_group(TypeA{2}), [1]))
+julia> length(right_coset_reps(weyl_group(TypeA(2)), [1]))
 3
 ```
 """
-function right_coset_reps(W::WeylGroup{DT,R}, I::AbstractVector{<:Integer}) where {DT,R}
+function right_coset_reps(W::WeylGroup, I::AbstractVector{<:Integer})
+  R = rank(W.type)
   Iset = Set{Int}(Int.(I))
   for i in Iset
     1 <= i <= R || throw(ArgumentError("Parabolic index $i out of range 1:$R"))
   end
-
-  # λ_I has coordinate 0 for j ∈ I and 1 for j ∉ I; its stabilizer is W_I.
-  λ_I = WeightLatticeElem{DT,R}(SVector{R,Int}(ntuple(j -> j ∈ Iset ? 0 : 1, Val(R))))
-
-  # BFS tracking (u, μ) where u = inv(w) and μ = w(λ_I).
-  # Right-multiplying u by s_j (via _rmul_simple) corresponds to left-multiplying
-  # w by s_j, and the weight updates as μ → reflect(μ, j).
-  us = WeylGroupElem{DT,R}[]
-  orbit_seen = Dict{SVector{R,Int},Nothing}()
-  q = Pair{WeylGroupElem{DT,R},WeightLatticeElem{DT,R}}[]
-
-  e = one(W)
-  orbit_seen[λ_I.vec] = nothing
-  push!(us, e)
-  push!(q, e => λ_I)
-
-  while !isempty(q)
-    u, μ = popfirst!(q)
-    for j in 1:R
-      new_μ = reflect(μ, j)
-      if !haskey(orbit_seen, new_μ.vec)
-        new_u = _rmul_simple(u, j)
-        orbit_seen[new_μ.vec] = nothing
-        push!(us, new_u)
-        push!(q, new_u => new_μ)
-      end
-    end
-  end
-
-  reps = [inv(u) for u in us]
-  sort!(reps; by=w -> (length(w), Vector{UInt8}(w.word)))
+  λ = WeightLatticeElem(W.type, [j ∈ Iset ? 0 : 1 for j in 1:R])
+  reps = [inv(u) for u in _coset_bfs(W, λ)]
+  sort!(reps; by=w -> (length(w), w.word))
   return reps
 end
-
+function _coset_bfs(W::WeylGroup, λ::WeightLatticeElem)
+  us = [one(W)]
+  seen = Set([λ.vec])
+  q = [us[1] => λ]
+  while !isempty(q)
+    u, μ = popfirst!(q)
+    for j in 1:length(λ.vec)
+      new_μ = reflect(μ, j)
+      new_μ.vec in seen && continue
+      push!(seen, new_μ.vec)
+      new_u = _rmul_simple(u, j)
+      push!(us, new_u)
+      push!(q, new_u => new_μ)
+    end
+  end
+  us
+end
 """
     left_coset_reps(W::WeylGroup, I::AbstractVector{<:Integer}) -> Vector{WeylGroupElem}
 
@@ -594,18 +479,27 @@ Enumerate minimal left coset representatives for `W_I\\W`.
 ```jldoctest
 julia> using Semisimple
 
-julia> length(left_coset_reps(weyl_group(TypeA{2}), [1]))
+julia> length(left_coset_reps(weyl_group(TypeA(2)), [1]))
 3
 ```
 """
-function left_coset_reps(W::WeylGroup, I::AbstractVector{<:Integer})
+left_coset_reps(W::WeylGroup, I::AbstractVector{<:Integer}) =
   [inv(w) for w in right_coset_reps(W, I)]
-end
 
-# ─── Weyl group order ───────────────────────────────────────────────────────
-
+_order((c, N)::Factor) =
+  if c == 'A'
+    factorial(BigInt(N + 1))
+  elseif c == 'B' || c == 'C'
+    factorial(BigInt(N)) * BigInt(2)^N
+  elseif c == 'D'
+    factorial(BigInt(N)) * BigInt(2)^(N - 1)
+  elseif c == 'E'
+    BigInt((51840, 2903040, 696729600)[N - 5])
+  else
+    BigInt(c == 'F' ? 1152 : 12)
+  end
 """
-    weyl_order(::Type{DT}) -> BigInt
+    weyl_order(DT::DynkinType) -> BigInt
 
 Return the order of the Weyl group of type `DT`.
 
@@ -613,38 +507,17 @@ Return the order of the Weyl group of type `DT`.
 ```jldoctest
 julia> using Semisimple
 
-julia> weyl_order(TypeA{3})
+julia> weyl_order(TypeA(3))
 24
 
-julia> weyl_order(TypeE{8})
+julia> weyl_order(TypeE(8))
 696729600
 ```
 """
-weyl_order(::Type{TypeA{N}}) where {N} =
-  (check_dynkin_type(TypeA{N}); factorial(BigInt(N + 1)))
-weyl_order(::Type{TypeB{N}}) where {N} =
-  (check_dynkin_type(TypeB{N}); factorial(BigInt(N)) * BigInt(2)^N)
-weyl_order(::Type{TypeC{N}}) where {N} =
-  (check_dynkin_type(TypeC{N}); factorial(BigInt(N)) * BigInt(2)^N)
-weyl_order(::Type{TypeD{N}}) where {N} =
-  (check_dynkin_type(TypeD{N}); factorial(BigInt(N)) * BigInt(2)^(N - 1))
-weyl_order(::Type{TypeE{6}}) = BigInt(51840)
-weyl_order(::Type{TypeE{7}}) = BigInt(2903040)
-weyl_order(::Type{TypeE{8}}) = BigInt(696729600)
-weyl_order(::Type{TypeF4}) = BigInt(1152)
-weyl_order(::Type{TypeG2}) = BigInt(12)
-
-function weyl_order(::Type{ProductDynkinType{Ts}}) where {Ts}
-  check_dynkin_type(ProductDynkinType{Ts})
-  return prod(weyl_order(T) for T in Ts.parameters)
-end
-
-weyl_order(dt::DynkinType) = weyl_order(typeof(dt))
-
-# ─── Weyl orbit ──────────────────────────────────────────────────────────────
+weyl_order(dt::DynkinType) = prod(_order, dt.factors)
 
 """
-    weyl_orbit(::Type{DT}, w::WeightLatticeElem{DT,R}) -> Vector{WeightLatticeElem{DT,R}}
+    weyl_orbit(w::WeightLatticeElem) -> Vector{WeightLatticeElem}
 
 Compute the full Weyl orbit of the weight `w`.
 
@@ -652,60 +525,42 @@ Compute the full Weyl orbit of the weight `w`.
 ```jldoctest
 julia> using Semisimple
 
-julia> length(weyl_orbit(TypeA{2}, fundamental_weight(TypeA{2}, 1)))
+julia> length(weyl_orbit(fundamental_weight(TypeA(2), 1)))
 3
 ```
 """
-function weyl_orbit(::Type{DT}, w::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
-  # Use weylloop for efficient traversal (no hash set).  The closure only
-  # captures rank-typed state, so the traversal it instantiates is shared by
-  # all Dynkin types of rank R.
-  vecs = SVector{R,Int}[]
-  weylloop(DT, w.vec) do v
-    push!(vecs, v)
+function weyl_orbit(w::WeightLatticeElem)
+  orbit = WeightLatticeElem[]
+  weylloop(w.type, w.vec) do tmp
+    push!(orbit, _wle(w.type, copy(tmp)))
   end
-  return [WeightLatticeElem{DT,R}(v) for v in vecs]
+  return orbit
 end
 
-function weyl_orbit(w::WeightLatticeElem{DT,R}) where {DT,R}
-  return weyl_orbit(DT, w)
-end
-
-# ─── Dominant weights ────────────────────────────────────────────────────────
-
-# Rank-level core of `dominant_weights`, compiled once per rank R and shared
-# by all families.  Returns the dominant weights as pairs `μ => λ - μ`, with `μ`
-# in fundamental weight and `λ - μ` in simple root coordinates, sorted by
-# decreasing level (the first entry is `λ` itself).
-Base.@constprop :none function _dominant_weights_kernel(
-  λ::SVector{R,Int}, C::SMatrix{R,R,Int}, pos_roots::Vector{SVector{R,Int}}
-) where {R}
-  # Positive roots in weight coords: column j of C = weight coords of αⱼ
-  # For root v = Σ vᵢ αᵢ: weight coord j = Σᵢ C[j,i] vᵢ = (Cv)ⱼ
-  n_pos = length(pos_roots)
-  pos_roots_w = Vector{SVector{R,Int}}(undef, n_pos)
-  for k in 1:n_pos
-    α_root = pos_roots[k]
-    pos_roots_w[k] = SVector{R,Int}(ntuple(j -> sum(C[j, i] * α_root[i] for i in 1:R), R))
-  end
-
-  seen = Set{SVector{R,Int}}([λ])
-  weights = [λ => zero(SVector{R,Int})]
+# Returns the dominant weights below `λ` as pairs `μ => λ - μ`, with `μ` in fundamental
+# weight and `λ - μ` in simple root coordinates, sorted by decreasing level (the first
+# entry is `λ` itself).  `α_w` and `pos_roots` are the positive roots in these two bases.
+function _dominant_weights_kernel(
+  λ::Vector{Int}, α_w::Vector{Vector{Int}}, pos_roots::Vector{Vector{Int}}
+)
+  seen = Set([λ])
+  weights = [λ => zero(λ)]
   for (w, depth) in weights   # grows while we iterate over it
-    for k in 1:n_pos
-      w_sub = w - pos_roots_w[k]
-      if all(>=(0), w_sub) && w_sub ∉ seen
+    for k in eachindex(α_w)
+      α = α_w[k]
+      all(i -> (@inbounds w[i] >= α[i]), eachindex(w, α)) || continue
+      w_sub = w - α
+      if w_sub ∉ seen
         push!(seen, w_sub)
         push!(weights, w_sub => depth + pos_roots[k])
       end
     end
   end
-
   return sort!(weights; by=p -> sum(last(p)))
 end
 
 """
-    dominant_weights(::Type{DT}, hw::WeightLatticeElem{DT,R}) -> Vector{WeightLatticeElem{DT,R}}
+    dominant_weights(hw::WeightLatticeElem) -> Vector{WeightLatticeElem}
 
 Compute the dominant weights occurring in the irreducible representation
 with highest weight `hw`, sorted by decreasing level below `hw`.
@@ -717,113 +572,54 @@ i.e. the sum of coefficients when `hw - μ` is written in the simple root basis.
 ```jldoctest
 julia> using Semisimple
 
-julia> λ = fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2);
+julia> λ = fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2);
 
 julia> length(dominant_weights(λ))
 2
 ```
 """
-function dominant_weights(::Type{DT}, hw::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
+function dominant_weights(hw::WeightLatticeElem)
   is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
-  RS = RootSystem(DT)
-  weights = _dominant_weights_kernel(hw.vec, cartan_matrix(DT), RS.positive_roots_list)
-  return [WeightLatticeElem{DT,R}(v) for (v, _) in weights]
+  α_w = _dominant_character_type_data(hw.type).α_w
+  pos_roots = _rootdata(hw.type).positive_roots_list
+  return [_wle(hw.type, v) for (v, _) in _dominant_weights_kernel(hw.vec, α_w, pos_roots)]
 end
 
-function dominant_weights(hw::WeightLatticeElem{DT,R}) where {DT,R}
-  return dominant_weights(DT, hw)
-end
+# ─── Weyl dimension formula ─────────────────────────────────────────────────
 
-# ─── Dimension of simple module (Weyl dimension formula) ────────────────────
-
-const _weyl_dimension_data_cache = Dict{Type,Any}()
-const _weyl_dimension_data_lock = ReentrantLock()
-
-# Rank-level core, compiled once per rank R and shared by all families.
-Base.@constprop :none function _weyl_dimension_data_from_roots(
-  d::Vector{Int}, pos_roots::Vector{SVector{R,Int}}
-) where {R}
+function _weyl_dimension_data(dt::DynkinType)
+  cached = @atomic :acquire dt.weyldim
+  cached === nothing || return cached
+  d = dt.symmetrizer
   denom = BigInt(1)
-  scaled = Vector{SVector{R,Int}}(undef, length(pos_roots))
-  for idx in eachindex(pos_roots)
-    α = pos_roots[idx]
-    dα = SVector{R,Int}(ntuple(i -> d[i] * α[i], Val(R)))
-    scaled[idx] = dα
-    ip = zero(Int)
-    @inbounds for i in 1:R
-      ip += dα[i]
-    end
-    Base.GMP.MPZ.mul_si!(denom, denom, ip)
+  scaled = Vector{Int}[]
+  for α in _rootdata(dt).positive_roots_list
+    dα = d .* α
+    push!(scaled, dα)
+    Base.GMP.MPZ.mul_si!(denom, denom, sum(dα))
   end
-  return denom, scaled
+  data = (denom, scaled)
+  @atomic :release dt.weyldim = data
+  return data
 end
 
-function _weyl_dimension_data(::Type{DT}) where {DT<:DynkinType}
-  R = rank(DT)
-  lock(_weyl_dimension_data_lock)
-  try
-    cached = _typedict_get(_weyl_dimension_data_cache, DT)
-    cached === nothing || return cached::Tuple{BigInt,Vector{SVector{R,Int}}}
-    d = _cartan_symmetrizer_data(DT)
-    RS = RootSystem(DT)
-    data = _weyl_dimension_data_from_roots(d, RS.positive_roots_list)
-    _typedict_set!(_weyl_dimension_data_cache, DT, data)
-    return data
-  finally
-    unlock(_weyl_dimension_data_lock)
-  end
-end
-
-"""
-    _weyl_denominator(::Type{DT}) -> BigInt
-
-Compute the Weyl dimension denominator `∏_{α>0} ⟨ρ, α⟩`.
-"""
-function _weyl_denominator(::Type{DT}) where {DT<:DynkinType}
-  return first(_weyl_dimension_data(DT))
-end
-
-"""
-    _weyl_dim_scaled_roots(::Type{DT}) -> Vector{SVector{R,Int}}
-
-Return the symmetrizer-scaled positive root vectors `d .* α` for Dynkin type `DT`.
-"""
-function _weyl_dim_scaled_roots(::Type{DT}) where {DT<:DynkinType}
-  return last(_weyl_dimension_data(DT))
-end
-
-# Rank-level numerator kernel: ∏_{α>0} ⟨λ+ρ, α⟩, computed in-place with GMP
-# mul_si!.  Compiled once per rank R, shared by all families.
-Base.@constprop :none function _weyl_dim_numerator(
-  λρ::SVector{R,Int}, dα_all::Vector{SVector{R,Int}}
-) where {R}
+# ∏_{α>0} ⟨λ+ρ, α⟩ in place.
+function _weyl_dim_numerator(λ::Vector{Int}, dα_all::Vector{Vector{Int}})
   numer = BigInt(1)
-  for dα in dα_all
-    ip = zero(Int)
-    @inbounds for i in 1:R
-      ip += λρ[i] * dα[i]
+  R = length(λ)
+  @inbounds for k in eachindex(dα_all)
+    dα = dα_all[k]
+    ip = 0
+    for i in 1:R
+      ip += (λ[i] + 1) * dα[i]
     end
     Base.GMP.MPZ.mul_si!(numer, numer, ip)
   end
   return numer
 end
 
-# Out-of-line, type-free error path: keeps the string-interpolation and show
-# machinery out of every per-Dynkin-type `degree` wrapper.
-@noinline function _throw_weyl_dim_error(
-  type_name::String, @nospecialize(hw_vec), numer::BigInt, denom::BigInt
-)
-  throw(
-    DomainError(
-      (numerator=numer, denominator=denom),
-      "Weyl dimension formula for type $type_name and highest weight $hw_vec gave the non-integer value $numer / $denom",
-    ),
-  )
-end
-
 """
-    degree(::Type{DT}, hw::WeightLatticeElem{DT,R}) -> BigInt
-    degree(hw::WeightLatticeElem{DT,R}) -> BigInt
+    degree(hw::WeightLatticeElem) -> BigInt
 
 Dimension of the irreducible representation with highest weight `hw`,
 computed via the Weyl dimension formula:
@@ -841,44 +637,38 @@ a `BigInt` product of `Int`-valued inner products via in-place GMP arithmetic.
 ```jldoctest
 julia> using Semisimple
 
-julia> degree(fundamental_weight(TypeA{3}, 1))
+julia> degree(fundamental_weight(TypeA(3), 1))
 4
 
-julia> degree(fundamental_weight(TypeB{3}, 3))
+julia> degree(fundamental_weight(TypeB(3), 3))
 8
 
-julia> degree(fundamental_weight(TypeE{8}, 8))
+julia> degree(fundamental_weight(TypeE(8), 8))
 248
 
-julia> [degree(fundamental_weight(TypeB{3}, i)) for i in 1:3]
+julia> [degree(fundamental_weight(TypeB(3), i)) for i in 1:3]
 3-element Vector{BigInt}:
   7
  21
   8
 ```
 """
-function degree(::Type{DT}, hw::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
+function degree(hw::WeightLatticeElem)
   is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
-
-  denom, dα_all = _weyl_dimension_data(DT)
-  λ_ρ = hw + weyl_vector(DT)
-  numer = _weyl_dim_numerator(λ_ρ.vec, dα_all)
-
+  denom, dα_all = _weyl_dimension_data(hw.type)
+  numer = _weyl_dim_numerator(hw.vec, dα_all)
   result, rem = divrem(numer, denom)
-  iszero(rem) || _throw_weyl_dim_error(_type_name(DT), hw.vec, numer, denom)
+  iszero(rem) || throw(
+    DomainError(
+      (numerator=numer, denominator=denom),
+      "Weyl dimension formula for type $(hw.type) and highest weight $(hw.vec) gave the non-integer value $numer / $denom",
+    ),
+  )
   return result
 end
 
-function _degree_runtime(::Type{DT}, hw::WeightLatticeElem{DT,R}) where {DT<:DynkinType,R}
-  return degree(DT, hw)
-end
-
-function degree(hw::WeightLatticeElem{DT,R}) where {DT,R}
-  return degree(DT, hw)
-end
-
 """
-    degree(::Type{DT}, v::AbstractVector{<:Integer}) -> BigInt
+    degree(DT::DynkinType, v::AbstractVector{<:Integer}) -> BigInt
 
 Dimension of the irreducible representation with highest weight given by
 the integer vector `v` (in the fundamental weight basis).
@@ -889,39 +679,17 @@ This is a convenience wrapper: `degree(DT, v) == degree(WeightLatticeElem(DT, v)
 ```jldoctest
 julia> using Semisimple
 
-julia> degree(TypeA{2}, [1, 0])  # standard representation of A2
+julia> degree(TypeA(2), [1, 0])  # standard representation of A2
 3
 
-julia> degree(TypeE{8}, [0, 0, 0, 0, 0, 0, 0, 1])  # adjoint of E8
+julia> degree(TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1])  # adjoint of E8
 248
 ```
 """
-function degree(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType}
-  return degree(DT, WeightLatticeElem(DT, v))
-end
-
-degree(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(typeof(dt), v)
+degree(dt::DynkinType, v::AbstractVector{<:Integer}) = degree(WeightLatticeElem(dt, v))
 
 """
-    weyl_dimension(λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(::Type{DT}, λ::WeightLatticeElem) -> BigInt
-    weyl_dimension(::Type{DT}, v::AbstractVector{<:Integer}) -> BigInt
-    weyl_dimension(dt::DynkinType, v) -> BigInt
-
-Synonym for [`degree`](@ref). Computes the dimension of the irreducible
-representation via the Weyl dimension formula.
-"""
-weyl_dimension(λ::WeightLatticeElem) = degree(λ)
-weyl_dimension(::Type{DT}, λ::WeightLatticeElem) where {DT<:DynkinType} = degree(DT, λ)
-weyl_dimension(::Type{DT}, v::AbstractVector{<:Integer}) where {DT<:DynkinType} = degree(
-  DT, v
-)
-weyl_dimension(dt::DynkinType, v) = degree(typeof(dt), v)
-
-# ─── Singularity ─────────────────────────────────────────────────────────────
-
-"""
-    is_singular(w::WeightLatticeElem{DT,R}, nodes=1:R) -> Bool
+    is_singular(w::WeightLatticeElem, nodes=1:R) -> Bool
 
 Check whether the weight `w` is singular, i.e. lies on some wall of a Weyl
 chamber. Equivalently, `w` is singular iff `⟨α∨, w⟩ = 0` for some positive
@@ -941,10 +709,10 @@ This is the vanishing criterion of the relative
 ```jldoctest
 julia> using Semisimple
 
-julia> is_singular(fundamental_weight(TypeA{2}, 1))
+julia> is_singular(fundamental_weight(TypeA(2), 1))
 true
 
-julia> is_singular(weyl_vector(TypeA{2}))
+julia> is_singular(weyl_vector(TypeA(2)))
 false
 ```
 
@@ -954,22 +722,20 @@ For the subsystem spanned by the second node the only positive root is
 ```jldoctest
 julia> using Semisimple
 
-julia> is_singular(fundamental_weight(TypeA{2}, 1), (2,))
+julia> is_singular(fundamental_weight(TypeA(2), 1), (2,))
 true
 
-julia> is_singular(fundamental_weight(TypeA{2}, 2), (2,))
+julia> is_singular(fundamental_weight(TypeA(2), 2), (2,))
 false
 ```
 """
-function is_singular(w::WeightLatticeElem{DT,R}, nodes=1:R) where {DT,R}
+function is_singular(w::WeightLatticeElem, nodes=1:length(w.vec))
   dom = conjugate_dominant_weight(w, nodes)
   return any(s -> dom.vec[s] == 0, nodes)
 end
 
-# ─── Borel–Weil–Bott ────────────────────────────────────────────────────────
-
 """
-    _borel_weil_bott(λ::WeightLatticeElem{DT,R}, nodes=1:R) -> Union{Nothing, Tuple{Int, WeightLatticeElem{DT,R}}}
+    _borel_weil_bott(λ::WeightLatticeElem, nodes=1:R) -> Union{Nothing, Tuple{Int, WeightLatticeElem}}
 
 Apply the Borel–Weil–Bott theorem to the weight `λ`.
 
@@ -1004,13 +770,13 @@ therefore ``\\mathrm{W}_S``-invariant.
 ```jldoctest
 julia> using Semisimple; import Semisimple: _borel_weil_bott
 
-julia> _borel_weil_bott(fundamental_weight(TypeA{2}, 1))
+julia> _borel_weil_bott(fundamental_weight(TypeA(2), 1))
 (0, ω1)
 
-julia> _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-2, 1]))
+julia> _borel_weil_bott(WeightLatticeElem(TypeA(2), [-2, 1]))
 (1, 0)
 
-julia> _borel_weil_bott(-weyl_vector(TypeA{2})) === nothing
+julia> _borel_weil_bott(-weyl_vector(TypeA(2))) === nothing
 true
 ```
 
@@ -1020,23 +786,16 @@ there, so it stays put in degree zero.
 ```jldoctest
 julia> using Semisimple; import Semisimple: _borel_weil_bott
 
-julia> _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-2, 1]), (2,))
+julia> _borel_weil_bott(WeightLatticeElem(TypeA(2), [-2, 1]), (2,))
 (0, -2ω1 + ω2)
 
-julia> _borel_weil_bott(-weyl_vector(TypeA{2}), (2,)) === nothing   # singular for s2 too
+julia> _borel_weil_bott(-weyl_vector(TypeA(2)), (2,)) === nothing   # singular for s2 too
 true
 ```
 """
-function _borel_weil_bott(λ::WeightLatticeElem{DT,R}, nodes=1:R) where {DT,R}
-  ρ = weyl_vector(DT)
-  μ = λ + ρ
-
-  # Move μ to the dominant chamber; the number of reflections is the degree
-  μ_dom, d = conjugate_dominant_weight_with_length(μ, nodes)
-
-  # If any coordinate of μ_dom is zero, λ + ρ lies on a wall of the chamber
-  # (including the case μ = 0 when λ = -ρ), so all cohomology vanishes.
+function _borel_weil_bott(λ::WeightLatticeElem, nodes=1:length(λ.vec))
+  ρ = weyl_vector(λ.type)
+  μ_dom, d = conjugate_dominant_weight_with_length(λ + ρ, nodes)
   any(s -> μ_dom.vec[s] == 0, nodes) && return nothing
-
   return (d, μ_dom - ρ)
 end
