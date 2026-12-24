@@ -2968,6 +2968,8 @@ end
     @test_throws ArgumentError parse_dynkin_type("3A")
     @test_throws ArgumentError parse_dynkin_type("Z9")
     @test_throws ArgumentError parse_dynkin_type("xx")
+    @test_throws ArgumentError parse_dynkin_type("A3x")
+    @test_throws ArgumentError parse_dynkin_type("A2xxB3")
   end
 
   @testset "rank bounds agree with the constructors" begin

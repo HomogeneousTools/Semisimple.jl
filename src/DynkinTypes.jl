@@ -260,7 +260,6 @@ function parse_dynkin_type(s::AbstractString)
   factors = Factor[]
   for part in split(stripped, r"[x×]")
     factor = strip(part)
-    isempty(factor) && continue
     m = match(r"^([A-Ga-g])(\d+)$", factor)
     m === nothing && throw(
       ArgumentError(
@@ -270,7 +269,6 @@ function parse_dynkin_type(s::AbstractString)
     )
     push!(factors, (only(uppercase(m.captures[1])), parse(Int, m.captures[2])))
   end
-  isempty(factors) && throw(ArgumentError("no Dynkin type factors found in \"$s\""))
   DynkinType(factors)
 end
 
