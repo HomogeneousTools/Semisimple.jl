@@ -22,6 +22,7 @@ function _E8_cartan()
   return C
 end
 
+# A_n: 2 on the diagonal, -1 next to it
 function _cartan_matrix_data_a(n::Int)
   C = zeros(Int, n, n)
   for i in 1:n
@@ -34,18 +35,21 @@ function _cartan_matrix_data_a(n::Int)
   return C
 end
 
+# B_n: like A_n but C[n, n-1] = -2
 function _cartan_matrix_data_b(n::Int)
   C = _cartan_matrix_data_a(n)
   C[n, n - 1] = -2
   return C
 end
 
+# C_n: like A_n but C[n-1, n] = -2
 function _cartan_matrix_data_c(n::Int)
   C = _cartan_matrix_data_a(n)
   C[n - 1, n] = -2
   return C
 end
 
+# D_n: the path 1 - 2 - ... - (n-2), with n-1 and n both attached to n-2
 function _cartan_matrix_data_d(n::Int)
   C = zeros(Int, n, n)
   for i in 1:n
