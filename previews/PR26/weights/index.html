@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Weight lattice · Semisimple.jl</title><meta name="title" content="Weight lattice · Semisimple.jl"/><meta property="og:title" content="Weight lattice · Semisimple.jl"/><meta property="twitter:title" content="Weight lattice · Semisimple.jl"/><meta name="description" content="Documentation for Semisimple.jl."/><meta property="og:description" content="Documentation for Semisimple.jl."/><meta property="twitter:description" content="Documentation for Semisimple.jl."/><meta property="og:url" content="https://homogeneous.tools/Semisimple.jl/weights/"/><meta property="twitter:url" content="https://homogeneous.tools/Semisimple.jl/weights/"/><link rel="canonical" href="https://homogeneous.tools/Semisimple.jl/weights/"/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script><script async src="https://plausible.io/js/pa-XnO99azZJG-BAZutMei1M.js"></script>
+<script>
+  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+  plausible.init()
+</script>
+<link href="../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Semisimple.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../types/">Dynkin types and Cartan matrices</a></li><li><a class="tocitem" href="../roots/">Root systems</a></li><li class="is-active"><a class="tocitem" href>Weight lattice</a><ul class="internal"><li><a class="tocitem" href="#Creating-weights"><span>Creating weights</span></a></li><li><a class="tocitem" href="#Display"><span>Display</span></a></li><li><a class="tocitem" href="#Dominance"><span>Dominance</span></a></li><li><a class="tocitem" href="#Reflections"><span>Reflections</span></a></li><li><a class="tocitem" href="#Pairing-with-coroots"><span>Pairing with coroots</span></a></li><li><a class="tocitem" href="#Inner-products"><span>Inner products</span></a></li><li><a class="tocitem" href="#Conversions"><span>Conversions</span></a></li></ul></li><li><a class="tocitem" href="../weyl/">Weyl groups</a></li><li><a class="tocitem" href="../characters/">Characters and representations</a></li><li><a class="tocitem" href="../details/">Implementation details</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Weight lattice</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Weight lattice</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/HomogeneousTools/Semisimple.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/main/docs/src/weights.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Weight-lattice"><a class="docs-heading-anchor" href="#Weight-lattice">Weight lattice</a><a id="Weight-lattice-1"></a><a class="docs-heading-anchor-permalink" href="#Weight-lattice" title="Permalink"></a></h1><p>Weights are elements of the weight lattice, expressed in the <strong>fundamental weight basis</strong> <span>$(\omega_1, \ldots, \omega_r)$</span> where <span>$\langle \alpha_i^\vee, \omega_j \rangle = \delta_{ij}$</span>.</p><h2 id="Creating-weights"><a class="docs-heading-anchor" href="#Creating-weights">Creating weights</a><a id="Creating-weights-1"></a><a class="docs-heading-anchor-permalink" href="#Creating-weights" title="Permalink"></a></h2><p>Weights are constructed with <code>fundamental_weight</code> or directly from a coefficient vector using <code>WeightLatticeElem</code>:</p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1)
+ω1
+
+julia&gt; ω2 = fundamental_weight(TypeA(3), 2)
+ω2
+
+julia&gt; ω3 = fundamental_weight(TypeA(3), 3)
+ω3
+
+julia&gt; ω1 + ω2
+ω1 + ω2
+
+julia&gt; 2 * ω1
+2ω1
+
+julia&gt; WeightLatticeElem(TypeA(3), [3, 1, 0])
+3ω1 + ω2</code></pre><h3 id="All-fundamental-weights"><a class="docs-heading-anchor" href="#All-fundamental-weights">All fundamental weights</a><a id="All-fundamental-weights-1"></a><a class="docs-heading-anchor-permalink" href="#All-fundamental-weights" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; fundamental_weights(TypeA(3))
+3-element Vector{WeightLatticeElem}:
+ ω1
+ ω2
+ ω3</code></pre><h3 id="Weyl-vector"><a class="docs-heading-anchor" href="#Weyl-vector">Weyl vector</a><a id="Weyl-vector-1"></a><a class="docs-heading-anchor-permalink" href="#Weyl-vector" title="Permalink"></a></h3><p>The Weyl vector <span>$\rho = \omega_1 + \cdots + \omega_r$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; weyl_vector(TypeA(3))
+ω1 + ω2 + ω3</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.WeightLatticeElem"><a class="docstring-binding" href="#Semisimple.WeightLatticeElem"><code>Semisimple.WeightLatticeElem</code></a> — <span class="docstring-category">Type</span></summary><section><div><pre><code class="language-julia hljs">WeightLatticeElem</code></pre><p>An element of the weight lattice for Dynkin type <code>DT</code> of rank <code>R</code>, stored as a <code>Vector{Int}</code> of coordinates in the fundamental weight basis <span>$(\omega_1, \ldots, \omega_r)$</span>.</p><p>The pairing with the i-th simple coroot is simply <code>w[i]</code>: <span>$\langle \alpha_i^\vee, \lambda \rangle = \lambda_i$</span></p><p><strong>Constructors</strong></p><pre><code class="language-julia hljs">WeightLatticeElem(DT::DynkinType, v::AbstractVector{&lt;:Integer})
+WeightLatticeElem(DT::DynkinType, v::Tuple{Vararg{Integer}})
+WeightLatticeElem(DT::DynkinType)</code></pre><p>The one-argument form is the zero weight, saving the caller from spelling out a vector of <code>rank(DT)</code> zeros.</p><p>When an input vector has fewer entries than <code>rank(DT)</code>, the remaining coordinates are silently filled with zeros. When <code>v</code> has more entries than <code>rank(DT)</code>, a warning is emitted and only the first <code>rank(DT)</code> entries are used.</p><p><strong>Length handling</strong></p><p>The <code>AbstractVector</code> constructor is meant as a convenience for interactive work. For library code, tests, and reproducible computations, prefer the exact-length tuple constructor so dimension mismatches are caught immediately. Padding can change the intended weight by implicitly adding zero coordinates, while truncation discards trailing coordinates after emitting a warning.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; WeightLatticeElem(TypeA(3), [1, 2])   # padded with one zero
+ω1 + 2ω2
+
+julia&gt; WeightLatticeElem(TypeA(3), [1, 2, 3])  # exact length
+ω1 + 2ω2 + 3ω3
+
+julia&gt; using Test
+
+julia&gt; @test_logs (:warn, r&quot;truncating to first 3 entries&quot;) WeightLatticeElem(TypeA(3), [1, 2, 3, 4])
+ω1 + 2ω2 + 3ω3
+
+julia&gt; WeightLatticeElem(TypeA(3))   # the zero weight
+0</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L10-L60">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.fundamental_weight"><a class="docstring-binding" href="#Semisimple.fundamental_weight"><code>Semisimple.fundamental_weight</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">fundamental_weight(DT::DynkinType, i) -&gt; WeightLatticeElem</code></pre><p>Return the <code>i</code>-th fundamental weight <span>$\omega_i$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; fundamental_weight(TypeA(3), 1)
+ω1
+
+julia&gt; fundamental_weight(TypeB(2), 2)
+ω2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L97-L112">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.fundamental_weights"><a class="docstring-binding" href="#Semisimple.fundamental_weights"><code>Semisimple.fundamental_weights</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">fundamental_weights(DT::DynkinType) -&gt; Vector{WeightLatticeElem}</code></pre><p>Return all fundamental weights.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; fundamental_weights(TypeA(2))
+2-element Vector{WeightLatticeElem}:
+ ω1
+ ω2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L118-L132">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.weyl_vector"><a class="docstring-binding" href="#Semisimple.weyl_vector"><code>Semisimple.weyl_vector</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">weyl_vector(DT::DynkinType) -&gt; WeightLatticeElem</code></pre><p>Return the Weyl vector <span>$\rho = \omega_1 + \omega_2 + \cdots + \omega_r = \frac{1}{2}\sum_{\alpha &gt; 0} \alpha$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; weyl_vector(TypeA(3))
+ω1 + ω2 + ω3</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L134-L147">source</a></section></details></article><h2 id="Display"><a class="docs-heading-anchor" href="#Display">Display</a><a id="Display-1"></a><a class="docs-heading-anchor-permalink" href="#Display" title="Permalink"></a></h2><p>Weights are printed in the fundamental weight basis by default: <code>ω1</code>, <code>2ω1 + ω2</code>, <code>0</code>, etc.</p><h3 id="Per-call-compact-format"><a class="docs-heading-anchor" href="#Per-call-compact-format">Per-call compact format</a><a id="Per-call-compact-format-1"></a><a class="docs-heading-anchor-permalink" href="#Per-call-compact-format" title="Permalink"></a></h3><p>Pass <code>:compact =&gt; true</code> via <code>IOContext</code> to switch a single <code>show</code> call to the concise coordinate form <code>DT[c₁,c₂,…]</code>:</p><pre><code class="language-julia-repl hljs">julia&gt; show(IOContext(stdout, :compact =&gt; true), ω1)
+A3[1,0,0]
+
+julia&gt; show(IOContext(stdout, :compact =&gt; true), 2*ω1 - ω3)
+A3[2,0,-1]</code></pre><p>The same compact form is used by <a href="../roots/#Semisimple.RootSpaceElem"><code>RootSpaceElem</code></a>.</p><h3 id="Global-compact-toggle"><a class="docs-heading-anchor" href="#Global-compact-toggle">Global compact toggle</a><a id="Global-compact-toggle-1"></a><a class="docs-heading-anchor-permalink" href="#Global-compact-toggle" title="Permalink"></a></h3><p>Call <a href="#Semisimple.compact_display!"><code>compact_display!</code></a> to make the compact form the session-wide default for all <code>WeightLatticeElem</code> and <code>RootSpaceElem</code> output:</p><pre><code class="language-julia-repl hljs">julia&gt; compact_display!(true)
+true
+
+julia&gt; fundamental_weights(TypeA(3))
+3-element Vector{WeightLatticeElem}:
+ A3[1,0,0]
+ A3[0,1,0]
+ A3[0,0,1]
+
+julia&gt; compact_display!(false)   # restore default
+false</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.compact_display!"><a class="docstring-binding" href="#Semisimple.compact_display!"><code>Semisimple.compact_display!</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">compact_display!(val::Bool = true)</code></pre><p>Set the global compact-display mode for <a href="#Semisimple.WeightLatticeElem"><code>WeightLatticeElem</code></a> and <a href="../roots/#Semisimple.RootSpaceElem"><code>RootSpaceElem</code></a>.</p><p>When <code>true</code>, every call to <code>show</code> on these types prints the coordinate form <code>DT[c₁,c₂,…]</code> (e.g. <code>A3[1,0,0]</code> for ω₁ in type A₃) regardless of the <code>IOContext</code>.  When <code>false</code> (the default), the standard symbolic form is used (<code>ω1</code>, <code>α1 + α2</code>, etc.).</p><p>The per-call <code>IOContext(:compact =&gt; true)</code> override always takes precedence.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1);
+
+julia&gt; compact_display!(true)
+true
+
+julia&gt; ω1
+A3[1,0,0]
+
+julia&gt; fundamental_weights(TypeA(3))
+3-element Vector{WeightLatticeElem}:
+ A3[1,0,0]
+ A3[0,1,0]
+ A3[0,0,1]
+
+julia&gt; compact_display!(false)
+false
+
+julia&gt; ω1
+ω1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Semisimple.jl#L72-L109">source</a></section></details></article><h2 id="Dominance"><a class="docs-heading-anchor" href="#Dominance">Dominance</a><a id="Dominance-1"></a><a class="docs-heading-anchor-permalink" href="#Dominance" title="Permalink"></a></h2><p>A weight is <strong>dominant</strong> when all its fundamental weight coordinates are non-negative:</p><pre><code class="language-julia-repl hljs">julia&gt; is_dominant(ω1)
+true
+
+julia&gt; is_dominant(ω1 - 2 * ω2)
+false</code></pre><h3 id="Conjugation-to-the-dominant-chamber"><a class="docs-heading-anchor" href="#Conjugation-to-the-dominant-chamber">Conjugation to the dominant chamber</a><a id="Conjugation-to-the-dominant-chamber-1"></a><a class="docs-heading-anchor-permalink" href="#Conjugation-to-the-dominant-chamber" title="Permalink"></a></h3><p>Every weight is Weyl-conjugate to a unique dominant weight:</p><pre><code class="language-julia-repl hljs">julia&gt; w = WeightLatticeElem(TypeA(3), [-1, 2, 0]);
+
+julia&gt; is_dominant(w)
+false
+
+julia&gt; conjugate_dominant_weight(w)
+ω1 + ω2</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.is_dominant"><a class="docstring-binding" href="#Semisimple.is_dominant"><code>Semisimple.is_dominant</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">is_dominant(w::WeightLatticeElem) -&gt; Bool</code></pre><p>A weight is dominant iff all its coordinates (pairings with simple coroots) are <code>&gt;= 0</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; is_dominant(fundamental_weight(TypeA(2), 1))
+true
+
+julia&gt; is_dominant(WeightLatticeElem(TypeA(2), [-1, 1]))
+false</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L150-L165">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.conjugate_dominant_weight"><a class="docstring-binding" href="#Semisimple.conjugate_dominant_weight"><code>Semisimple.conjugate_dominant_weight</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">conjugate_dominant_weight(w::WeightLatticeElem, nodes=1:R) -&gt; WeightLatticeElem</code></pre><p>Return the unique dominant weight in the Weyl orbit of <code>w</code>.</p><p>Passing <code>nodes</code> reflects only in those simple roots, giving the unique <span>$\mathrm{W}_S$</span>-orbit representative that is dominant for the root subsystem spanned by <span>$S$</span> = <code>nodes</code>, i.e. dominant for the corresponding Levi subgroup. The coordinates outside <code>nodes</code> are still moved along.</p><p><code>nodes</code> may be any iterable of node indices — a tuple, vector, range or <code>Set</code> — and defaults to every simple root.  A node outside <code>1:R</code> throws an <code>ArgumentError</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; conjugate_dominant_weight(WeightLatticeElem(TypeA(2), [-1, 1]))
+ω1
+
+julia&gt; conjugate_dominant_weight(fundamental_weight(TypeA(3), 1))
+ω1</code></pre><p>Reflecting only in the second node leaves the first coordinate negative, since <span>$s_2$</span> is the only reflection available:</p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; conjugate_dominant_weight(WeightLatticeElem(TypeA(2), [-1, -1]), (2,))
+-2ω1 + ω2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L333-L367">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.conjugate_dominant_weight_with_elem"><a class="docstring-binding" href="#Semisimple.conjugate_dominant_weight_with_elem"><code>Semisimple.conjugate_dominant_weight_with_elem</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">conjugate_dominant_weight_with_elem(w::WeightLatticeElem, nodes=1:R) -&gt; (WeightLatticeElem, Vector{Int})</code></pre><p>Return the dominant weight and the sequence of simple reflections applied.</p><p>Passing <code>nodes</code> reflects only in those simple roots, as in <a href="#Semisimple.conjugate_dominant_weight"><code>conjugate_dominant_weight</code></a>; the word is then a reduced word of an element of <span>$\mathrm{W}_S$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; conjugate_dominant_weight_with_elem(WeightLatticeElem(TypeA(2), [-1, 1]))
+(ω1, [1])
+
+julia&gt; conjugate_dominant_weight_with_elem(WeightLatticeElem(TypeA(2), [-1, 1]), (2,))
+(-ω1 + ω2, Int64[])</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L371-L390">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.conjugate_dominant_weight_with_length"><a class="docstring-binding" href="#Semisimple.conjugate_dominant_weight_with_length"><code>Semisimple.conjugate_dominant_weight_with_length</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">conjugate_dominant_weight_with_length(w::WeightLatticeElem, nodes=1:R) -&gt; (WeightLatticeElem, Int)</code></pre><p>Return the dominant weight in the Weyl orbit of <code>w</code> together with the number of simple reflections applied (i.e. the length of the Weyl group element mapping <code>w</code> into the dominant chamber).</p><p>This is faster than <a href="#Semisimple.conjugate_dominant_weight_with_elem"><code>conjugate_dominant_weight_with_elem</code></a> because it only tracks a counter instead of building the full word.</p><p>Passing <code>nodes</code> reflects only in those simple roots, as in <a href="#Semisimple.conjugate_dominant_weight"><code>conjugate_dominant_weight</code></a>; the length is then that of an element of <span>$\mathrm{W}_S$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; conjugate_dominant_weight_with_length(WeightLatticeElem(TypeA(2), [-1, 1]))
+(ω1, 1)
+
+julia&gt; conjugate_dominant_weight_with_length(fundamental_weight(TypeA(3), 1))
+(ω1, 0)
+
+julia&gt; conjugate_dominant_weight_with_length(WeightLatticeElem(TypeA(3), [-1, 2, -1]), (2, 3))
+(-ω1 + ω2 + ω3, 1)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L297-L324">source</a></section></details></article><h2 id="Reflections"><a class="docs-heading-anchor" href="#Reflections">Reflections</a><a id="Reflections-1"></a><a class="docs-heading-anchor-permalink" href="#Reflections" title="Permalink"></a></h2><p>Simple reflections act on weights by the formula <span>$s_i(\lambda) = \lambda - \langle \alpha_i^\vee, \lambda \rangle \alpha_i$</span>, which in the fundamental weight basis simplifies to <span>$(s_i(\lambda))_j = \lambda_j - \lambda_i C_{ji}$</span>, because <span>$\alpha_i = \sum_j C_{ji}\omega_j$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; reflect(ω1, 1)   # reflection in the first simple root
+-ω1 + ω2
+
+julia&gt; reflect(ω1, 2)   # unchanged because the pairing is zero
+ω1</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.reflect"><a class="docstring-binding" href="#Semisimple.reflect"><code>Semisimple.reflect</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">reflect(w::WeightLatticeElem, s::Integer) -&gt; WeightLatticeElem</code></pre><p>Reflect <code>w</code> by the <code>s</code>-th simple reflection: <span>$s_s(\lambda) = \lambda - \langle \alpha_s^\vee, \lambda \rangle \alpha_s$</span></p><p>In the fundamental weight basis, <span>$\langle \alpha_s^\vee, \lambda \rangle = \lambda_s$</span> and <span>$\alpha_s = \sum_j C_{js} \omega_j$</span>, so the new weight has coordinates: <span>$(s_s(\lambda))_j = \lambda_j - \lambda_s C_{js}$</span></p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; reflect(WeightLatticeElem(TypeA(2), [2, 1]), 1)
+-2ω1 + 3ω2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L214-L233">source</a></section><section><div><pre><code class="language-julia hljs">reflect(w::WeightLatticeElem, β::RootSpaceElem) -&gt; WeightLatticeElem</code></pre><p>Reflect <code>w</code> by the root <code>β</code>: <span>$s_\beta(\lambda) = \lambda - \langle \beta^\vee, \lambda \rangle \beta$</span> where <span>$\langle \beta^\vee, \lambda \rangle = 2(\beta, \lambda) / (\beta, \beta)$</span>.</p><p>The argument <span>$\beta$</span> must be an actual root of the root system.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; reflect(fundamental_weight(TypeA(2), 1), simple_root(RootSystem(TypeA(2)), 1))
+-ω1 + ω2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L241-L257">source</a></section></details></article><h2 id="Pairing-with-coroots"><a class="docs-heading-anchor" href="#Pairing-with-coroots">Pairing with coroots</a><a id="Pairing-with-coroots-1"></a><a class="docs-heading-anchor-permalink" href="#Pairing-with-coroots" title="Permalink"></a></h2><p>The natural pairing <span>$\langle \alpha^\vee, \lambda \rangle$</span> of a weight with a coroot is an integer. The inner product <span>$(\alpha, \lambda)$</span> below is <span>$(\alpha, \alpha)/2$</span> times this pairing, so the two differ for the long roots of non-simply-laced types:</p><pre><code class="language-julia-repl hljs">julia&gt; RS_B2 = RootSystem(TypeB(2));
+
+julia&gt; coroot_pairing(fundamental_weight(TypeB(2), 1), simple_coroots(RS_B2)[1])
+1
+
+julia&gt; dot(simple_root(RS_B2, 1), fundamental_weight(TypeB(2), 1))
+2//1</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.coroot_pairing"><a class="docstring-binding" href="#Semisimple.coroot_pairing"><code>Semisimple.coroot_pairing</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">coroot_pairing(λ::WeightLatticeElem, c::RootSpaceElem) -&gt; Int
+coroot_pairing(β::RootSpaceElem, c::RootSpaceElem) -&gt; Int</code></pre><p>Compute the natural pairing <span>$\langle c, \lambda \rangle$</span> of a weight <span>$\lambda$</span>, or of a root <span>$\beta$</span> viewed as a weight, with a coroot <span>$c$</span>.</p><p>The coroot is given in the basis of simple coroots, as returned by <a href="../roots/#Semisimple.simple_coroots"><code>simple_coroots</code></a>, <a href="../roots/#Semisimple.positive_coroots"><code>positive_coroots</code></a> and <a href="../roots/#Semisimple.highest_coroot"><code>highest_coroot</code></a>. As <span>$\langle \alpha_i^\vee, \omega_j \rangle = \delta_{ij}$</span>, the pairing is <span>$\sum_i c_i \lambda_i$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; c = highest_coroot(RootSystem(TypeB(2)))
+2α1 + α2
+
+julia&gt; coroot_pairing(weyl_vector(TypeB(2)), c)
+3
+
+julia&gt; coroot_pairing(simple_root(RootSystem(TypeB(2)), 1), c)
+2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L413-L438">source</a></section></details></article><h2 id="Inner-products"><a class="docs-heading-anchor" href="#Inner-products">Inner products</a><a id="Inner-products-1"></a><a class="docs-heading-anchor-permalink" href="#Inner-products" title="Permalink"></a></h2><p>Pairing of roots and weights, <span>$\langle \alpha^\vee, \lambda \rangle$</span>, and the weight-space inner product:</p><pre><code class="language-julia-repl hljs">julia&gt; RS = RootSystem(TypeA(2));
+
+julia&gt; α1 = simple_root(RS, 1);
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; dot(α1, ω1)   # simple-coroot pairing equals 1
+1//1
+
+julia&gt; dot(α1, ω2)   # simple-coroot pairing equals 0
+0//1
+
+julia&gt; dot(ω1, ω1)   # invariant bilinear form
+2//3
+
+julia&gt; dot(ω1, ω2)
+1//3</code></pre><article><details class="docstring" open="true"><summary id="LinearAlgebra.dot"><a class="docstring-binding" href="#LinearAlgebra.dot"><code>LinearAlgebra.dot</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">dot(a::RootSpaceElem, b::RootSpaceElem) -&gt; Rational{Int}</code></pre><p>Inner product of two root space elements using the symmetrized Cartan form.</p><p><span>$(α, β) = αᵀ \operatorname{diag}(d) C β$</span></p></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/RootSystem.jl#L737-L743">source</a></section><section><div><pre><code class="language-julia hljs">dot(r::RootSpaceElem, w::WeightLatticeElem) -&gt; Rational{Int}</code></pre><p>Compute the inner product <span>$(\alpha, \lambda)$</span> between a root <span>$\alpha$</span> (in simple-root coordinates) and a weight <span>$\lambda$</span> (in fundamental-weight coordinates).</p><p>Following OSCAR&#39;s convention: <span>$(\alpha, \lambda) = \sum_i \alpha_i d_i \lambda_i$</span> where <code>d</code> is the Cartan symmetrizer.</p><p>This works because <span>$(\alpha_i, \omega_j) = d_i \delta_{ij}$</span>, which follows from <span>$\langle \alpha_i^\vee, \omega_j \rangle = \delta_{ij}$</span> and <span>$\alpha_i^\vee = \alpha_i / d_i$</span> in the bilinear-form sense.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; dot(simple_root(RootSystem(TypeA(2)), 1), fundamental_weight(TypeA(2), 1))
+1//1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L444-L469">source</a></section><section><div><pre><code class="language-julia hljs">dot(w1::WeightLatticeElem, w2::WeightLatticeElem) -&gt; Rational{Int}</code></pre><p>Compute the inner product <span>$(\lambda, \mu)$</span> between two weights. Both weights are given in fundamental-weight coordinates. The computation uses the stored scaled bilinear form in this basis.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; dot(fundamental_weight(TypeA(2), 1), fundamental_weight(TypeA(2), 1))
+2//3</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/WeightLattice.jl#L476-L490">source</a></section></details></article><h2 id="Conversions"><a class="docs-heading-anchor" href="#Conversions">Conversions</a><a id="Conversions-1"></a><a class="docs-heading-anchor-permalink" href="#Conversions" title="Permalink"></a></h2><p>Weights and roots live in different coordinate systems. Convert between them:</p><pre><code class="language-julia-repl hljs">julia&gt; α1_as_weight = WeightLatticeElem(simple_root(RS, 1))
+2ω1 - ω2
+
+julia&gt; ρ_as_root = RootSpaceElem(weyl_vector(TypeA(2)))
+α1 + α2</code></pre><p>Every weight lies in the rational span of the simple roots via <span>$C^{-1}$</span>. It lies in the root lattice only when those rational simple-root coordinates are integral; otherwise <code>RootSpaceElem(w)</code> throws an <code>ArgumentError</code>.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../roots/">« Root systems</a><a class="docs-footer-nextpage" href="../weyl/">Weyl groups »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 24 December 2026 05:40">Thursday 24 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

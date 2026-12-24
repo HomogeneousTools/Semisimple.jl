@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Characters and representations · Semisimple.jl</title><meta name="title" content="Characters and representations · Semisimple.jl"/><meta property="og:title" content="Characters and representations · Semisimple.jl"/><meta property="twitter:title" content="Characters and representations · Semisimple.jl"/><meta name="description" content="Documentation for Semisimple.jl."/><meta property="og:description" content="Documentation for Semisimple.jl."/><meta property="twitter:description" content="Documentation for Semisimple.jl."/><meta property="og:url" content="https://homogeneous.tools/Semisimple.jl/characters/"/><meta property="twitter:url" content="https://homogeneous.tools/Semisimple.jl/characters/"/><link rel="canonical" href="https://homogeneous.tools/Semisimple.jl/characters/"/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script><script async src="https://plausible.io/js/pa-XnO99azZJG-BAZutMei1M.js"></script>
+<script>
+  window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
+  plausible.init()
+</script>
+<link href="../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Semisimple.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../types/">Dynkin types and Cartan matrices</a></li><li><a class="tocitem" href="../roots/">Root systems</a></li><li><a class="tocitem" href="../weights/">Weight lattice</a></li><li><a class="tocitem" href="../weyl/">Weyl groups</a></li><li class="is-active"><a class="tocitem" href>Characters and representations</a><ul class="internal"><li><a class="tocitem" href="#Constructing-characters"><span>Constructing characters</span></a></li><li><a class="tocitem" href="#Arithmetic"><span>Arithmetic</span></a></li><li><a class="tocitem" href="#Character-data-terminology"><span>Character data terminology</span></a></li><li><a class="tocitem" href="#Character-polynomials"><span>Character polynomials</span></a></li><li><a class="tocitem" href="#Dominant-character-polynomials"><span>Dominant character polynomials</span></a></li><li><a class="tocitem" href="#Freudenthal&#39;s-formula"><span>Freudenthal&#39;s formula</span></a></li><li><a class="tocitem" href="#Tensor-products"><span>Tensor products</span></a></li><li><a class="tocitem" href="#Duality"><span>Duality</span></a></li><li><a class="tocitem" href="#Adams-operators"><span>Adams operators</span></a></li><li><a class="tocitem" href="#Exterior-powers"><span>Exterior powers</span></a></li><li><a class="tocitem" href="#Symmetric-powers"><span>Symmetric powers</span></a></li><li><a class="tocitem" href="#Plethysm-(Schur-functors)"><span>Plethysm (Schur functors)</span></a></li><li><a class="tocitem" href="#Reconstructing-characters-from-weights"><span>Reconstructing characters from weights</span></a></li><li><a class="tocitem" href="#Cross-type-examples"><span>Cross-type examples</span></a></li><li><a class="tocitem" href="#Representation-invariants"><span>Representation invariants</span></a></li></ul></li><li><a class="tocitem" href="../details/">Implementation details</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Characters and representations</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Characters and representations</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/HomogeneousTools/Semisimple.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/main/docs/src/characters.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Characters-and-representations"><a class="docs-heading-anchor" href="#Characters-and-representations">Characters and representations</a><a id="Characters-and-representations-1"></a><a class="docs-heading-anchor-permalink" href="#Characters-and-representations" title="Permalink"></a></h1><p>A <code>WeylCharacter</code> is an element of the representation ring (Grothendieck ring) of a semisimple Lie algebra. It stores a formal <span>$\mathbb{Z}$</span>-linear combination of irreducible representations, indexed by their dominant highest weights.</p><h2 id="Constructing-characters"><a class="docs-heading-anchor" href="#Constructing-characters">Constructing characters</a><a id="Constructing-characters-1"></a><a class="docs-heading-anchor-permalink" href="#Constructing-characters" title="Permalink"></a></h2><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1);
+
+julia&gt; ω2 = fundamental_weight(TypeA(3), 2);
+
+julia&gt; V = WeylCharacter(ω1)   # irreducible V(ω1)
+A3(1, 0, 0)
+
+julia&gt; WeylCharacter(TypeA(3))   # zero character (additive identity)
+0
+
+julia&gt; is_effective(V)
+true
+
+julia&gt; is_irreducible(V)
+true
+
+julia&gt; highest_weight(V)
+ω1</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.WeylCharacter"><a class="docstring-binding" href="#Semisimple.WeylCharacter"><code>Semisimple.WeylCharacter</code></a> — <span class="docstring-category">Type</span></summary><section><div><pre><code class="language-julia hljs">WeylCharacter</code></pre><p>An element of the representation ring (Grothendieck ring) of a semisimple Lie algebra of Dynkin type <code>DT</code> with rank <code>R</code>.</p><p>Computationally, this is stored as a <code>Dict{WeightLatticeElem, Int}</code> mapping dominant highest weights to irreducible multiplicities. Positive multiplicities correspond to actual representations; negative multiplicities arise in virtual differences.</p><p>This is distinct from the full weight-multiplicity character returned by <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a> and the dominant-representative weight multiplicity dictionary returned by <a href="#Semisimple.dominant_character"><code>dominant_character</code></a>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(ω1)
+A2(1, 0)
+
+julia&gt; V + V == 2 * V
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L17-L44">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.is_effective"><a class="docstring-binding" href="#Semisimple.is_effective"><code>Semisimple.is_effective</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">is_effective(V::WeylCharacter) -&gt; Bool</code></pre><p>True when all multiplicities are non-negative, i.e. <code>V</code> corresponds to an actual (not merely virtual) representation.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; V = WeylCharacter(fundamental_weight(TypeA(2), 1));
+
+julia&gt; is_effective(V - 2V)
+false
+
+julia&gt; is_effective(V - V)
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L98-L116">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.is_irreducible"><a class="docstring-binding" href="#Semisimple.is_irreducible"><code>Semisimple.is_irreducible</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">is_irreducible(V::WeylCharacter) -&gt; Bool</code></pre><p>True when <code>V</code> is a single irreducible with multiplicity 1.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; V = WeylCharacter(fundamental_weight(TypeA(2), 1));
+
+julia&gt; is_irreducible(V)
+true
+
+julia&gt; is_irreducible(2V)
+false</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L118-L135">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.highest_weight"><a class="docstring-binding" href="#Semisimple.highest_weight"><code>Semisimple.highest_weight</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">highest_weight(V::WeylCharacter) -&gt; WeightLatticeElem</code></pre><p>Return the highest weight of an irreducible virtual character. Throws if <code>V</code> is not irreducible.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; V = WeylCharacter(fundamental_weight(TypeA(2), 1));
+
+julia&gt; highest_weight(V)
+ω1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L137-L152">source</a></section></details></article><h2 id="Arithmetic"><a class="docs-heading-anchor" href="#Arithmetic">Arithmetic</a><a id="Arithmetic-1"></a><a class="docs-heading-anchor-permalink" href="#Arithmetic" title="Permalink"></a></h2><p>Characters support addition, subtraction, and scalar multiplication:</p><pre><code class="language-julia-repl hljs">julia&gt; V2 = WeylCharacter(ω2);
+
+julia&gt; V + V2
+A3(1, 0, 0) + A3(0, 1, 0)
+
+julia&gt; 2 * V
+2*A3(1, 0, 0)
+
+julia&gt; V + V == 2 * V
+true</code></pre><p>Characters also support multiplication (tensor product) and exponentiation (tensor power):</p><pre><code class="language-julia-repl hljs">julia&gt; V * V2 == tensor_product(V, V2)
+true
+
+julia&gt; V^3 == V * V * V
+true</code></pre><article><details class="docstring" open="true"><summary id="Base.:*-Tuple{WeylCharacter, WeylCharacter}"><a class="docstring-binding" href="#Base.:*-Tuple{WeylCharacter, WeylCharacter}"><code>Base.:*</code></a> — <span class="docstring-category">Method</span></summary><section><div><pre><code class="language-julia hljs">*(V::WeylCharacter, W::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Tensor product of virtual characters, computed via Brauer–Klimyk. Equivalent to the ring multiplication in the representation ring.</p></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L289-L294">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Base.:^-Tuple{WeylCharacter, Integer}"><a class="docstring-binding" href="#Base.:^-Tuple{WeylCharacter, Integer}"><code>Base.:^</code></a> — <span class="docstring-category">Method</span></summary><section><div><pre><code class="language-julia hljs">^(V::WeylCharacter, n::Integer) -&gt; WeylCharacter</code></pre><p>Compute the <code>n</code>-th tensor power of <code>V</code>.</p><p><strong>Algorithm choice:</strong> uses right-to-left sequential multiplication <code>V ⊗ (V ⊗ (V ⊗ ⋯))</code> rather than repeated squaring.</p><p>With Brauer–Klimyk, the cost of <code>A ⊗ B</code> is proportional to <code>|A| × Weyl-orbit-size(B)</code> (or vice versa). Sequential multiplication keeps one factor always equal to the original small <code>V</code>, so every step is <code>O(|V| × orbit_size(V^{r−1}))</code>. Repeated squaring would let both factors grow: the intermediate result <code>V^{n/2}</code> can be much larger than <code>V</code> itself, making each squaring step significantly more expensive.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; V^2 == tensor_product(ω1, ω1)
+true
+
+julia&gt; V^0 == WeylCharacter(zero(ω1))
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L296-L325">source</a></section></details></article><h3 id="In-place-mutation"><a class="docs-heading-anchor" href="#In-place-mutation">In-place mutation</a><a id="In-place-mutation-1"></a><a class="docs-heading-anchor-permalink" href="#In-place-mutation" title="Permalink"></a></h3><p>For performance-critical loops, use <code>add!</code> and <code>addmul!</code>:</p><pre><code class="language-julia-repl hljs">julia&gt; result = WeylCharacter(TypeA(3));
+
+julia&gt; add!(result, V);
+
+julia&gt; result
+A3(1, 0, 0)
+
+julia&gt; addmul!(result, V2, 3);
+
+julia&gt; result
+A3(1, 0, 0) + 3*A3(0, 1, 0)</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.add!"><a class="docstring-binding" href="#Semisimple.add!"><code>Semisimple.add!</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">add!(V::WeylCharacter, W::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Add <code>W</code> into <code>V</code> in-place, modifying <code>V</code>. Returns <code>V</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(ω1); W = WeylCharacter(ω1);
+
+julia&gt; add!(V, W) == 2 * WeylCharacter(ω1)
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L258-L274">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.addmul!"><a class="docstring-binding" href="#Semisimple.addmul!"><code>Semisimple.addmul!</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">addmul!(V::WeylCharacter, W::WeylCharacter, c::Integer) -&gt; WeylCharacter</code></pre><p>Add <code>c * W</code> into <code>V</code> in-place, modifying <code>V</code>. Returns <code>V</code>.</p><p>Coefficients are <code>Int</code>s; an <code>OverflowError</code> is thrown if one does not fit.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(TypeA(2)); W = WeylCharacter(ω1);
+
+julia&gt; addmul!(V, W, 3) == 3 * WeylCharacter(ω1)
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L226-L244">source</a></section></details></article><h2 id="Character-data-terminology"><a class="docs-heading-anchor" href="#Character-data-terminology">Character data terminology</a><a id="Character-data-terminology-1"></a><a class="docs-heading-anchor-permalink" href="#Character-data-terminology" title="Permalink"></a></h2><p>Semisimple.jl uses three related but distinct character representations:</p><table><tr><th style="text-align: right">Name</th><th style="text-align: right">Julia representation</th><th style="text-align: right">Meaning</th></tr><tr><td style="text-align: right"><code>WeylCharacter</code></td><td style="text-align: right"><code>Dict{WeightLatticeElem,Int}</code> in the <code>terms</code> field</td><td style="text-align: right">irreducible decomposition in the representation ring</td></tr><tr><td style="text-align: right">Full weight character</td><td style="text-align: right"><code>Dict{Vector{Int},BigInt}</code> from <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a></td><td style="text-align: right">multiplicity of every weight</td></tr><tr><td style="text-align: right">Dominant character</td><td style="text-align: right"><code>Dict{Vector{Int},BigInt}</code> from <a href="#Semisimple.dominant_character"><code>dominant_character</code></a></td><td style="text-align: right">multiplicity on dominant representatives of Weyl orbits</td></tr></table><h2 id="Character-polynomials"><a class="docs-heading-anchor" href="#Character-polynomials">Character polynomials</a><a id="Character-polynomials-1"></a><a class="docs-heading-anchor-permalink" href="#Character-polynomials" title="Permalink"></a></h2><p>A <strong>character polynomial</strong> of a finite-dimensional representation is a formal sum</p><p class="math-container">\[\chi(\lambda) = \sum_{\mu \in P} m_\lambda(\mu) e^\mu\]</p><p>where <span>$P$</span> is the weight lattice, <span>$m_\lambda(\mu)$</span> is the multiplicity of weight <span>$\mu$</span> in the representation with highest weight <span>$\lambda$</span>, and <span>$e^\mu$</span> is a formal exponential. This encodes the weight multiplicities in a single object that respects the representation ring structure (tensor product → multiplication of characters).</p><p>Since character polynomials are <strong>Weyl group invariant</strong> (i.e., <span>$\chi_\lambda(w \cdot \mu) = \chi_\lambda(\mu)$</span> for all <span>$w \in W$</span>), the full character is determined by its values on dominant weights. More precisely: each weight orbit under the Weyl group contains exactly one dominant weight, and all weights in an orbit have equal multiplicity.</p><pre><code class="language-julia-repl hljs">julia&gt; ω1_a2 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; full_mults = freudenthal_formula(ω1_a2);
+
+julia&gt; length(full_mults)   # includes all W-orbit members
+3
+
+julia&gt; dom_mults = dominant_character(ω1_a2);
+
+julia&gt; length(dom_mults)   # only dominant weights
+1</code></pre><h2 id="Dominant-character-polynomials"><a class="docs-heading-anchor" href="#Dominant-character-polynomials">Dominant character polynomials</a><a id="Dominant-character-polynomials-1"></a><a class="docs-heading-anchor-permalink" href="#Dominant-character-polynomials" title="Permalink"></a></h2><p>The <strong>dominant character polynomial</strong> (or sometimes just &quot;dominant character&quot;) is a more compact representation:</p><p class="math-container">\[\chi_{\lambda, \text{dom}} = \sum_{\mu \in P^+ : m_\lambda(\mu) &gt; 0} m_\lambda(\mu) e^\mu\]</p><p>where <span>$P^+$</span> is the set of dominant weights. By W-invariance, this omits all non-dominant weights while retaining <em>all information</em> about the full character.</p><p>Explicitly: since each W-orbit contains a unique dominant representative, reconstructing the full character from the dominant character is straightforward — just apply the Weyl group orbit operator. This is what <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a> does internally.</p><p><code>dominant_character</code> computes this using Freudenthal&#39;s recursion formula and returns a <code>Dict{Vector{Int}, BigInt}</code> mapping dominant weight coordinates to multiplicities. This is the cached building block behind <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a>, <a href="#Semisimple.weight_multiplicity"><code>weight_multiplicity</code></a>, tensor products, Adams operators, and plethysms.</p><p>This dominant character corresponds to the <code>domchar</code> output in LiE.</p><pre><code class="language-julia-repl hljs">julia&gt; ω1_a2 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; dc = dominant_character(ω1_a2);
+
+julia&gt; length(dc)   # only 1 dominant weight for V(ω1) of A2
+1
+
+julia&gt; dc[[1, 0]]  # the highest weight itself
+1</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.dominant_character"><a class="docstring-binding" href="#Semisimple.dominant_character"><code>Semisimple.dominant_character</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">dominant_character(λ::WeightLatticeElem) -&gt; Dict{Vector{Int}, BigInt}</code></pre><p>Compute the <strong>dominant character</strong> of the irreducible representation <span>$\mathrm{V}(λ)$</span> using Freudenthal&#39;s recursion.</p><p>The result records the weight multiplicity on the unique dominant representative of each Weyl orbit of weights in <span>$\mathrm{V}(λ)$</span>. It is a compact form of the full weight character, not an irreducible decomposition.</p><p>This function computes the dominant character using Freudenthal&#39;s recursion formula and returns a <code>Dict{Vector{Int}, BigInt}</code> with dominant weight coordinates as keys and multiplicities as values. Multiplicities are stored as <code>BigInt</code> because the Freudenthal recursion accumulates intermediates that exceed <code>typemax(Int64)</code> for large representations such as <span>$\mathrm{V}(ρ)$</span> of E₈.</p><p>Results are cached per highest weight; clear with <a href="../details/#Semisimple.clear_caches!"><code>clear_caches!</code></a>.</p><p><strong>Expanding the dominant character:</strong></p><ul><li>Use <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a> to expand the dominant character into the full character polynomial (all W-orbit members listed with their multiplicities).</li><li>Use <a href="#Semisimple.weight_multiplicity"><code>weight_multiplicity</code></a> to query the multiplicity of a single weight without computing the entire W-orbit.</li></ul><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; dc = dominant_character(ω1);
+
+julia&gt; length(dc)   # V(ω1) of A2 has 1 dominant weight
+1
+
+julia&gt; dc[[1, 0]]   # multiplicity of ω1 itself
+1
+
+julia&gt; adj = ω1 + fundamental_weight(TypeA(2), 2);
+
+julia&gt; dc_adj = dominant_character(adj);
+
+julia&gt; dc_adj[[0, 0]]   # zero weight multiplicity in adjoint
+2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L459-L504">source</a></section></details></article><h2 id="Freudenthal&#39;s-formula"><a class="docs-heading-anchor" href="#Freudenthal&#39;s-formula">Freudenthal&#39;s formula</a><a id="Freudenthal&#39;s-formula-1"></a><a class="docs-heading-anchor-permalink" href="#Freudenthal&#39;s-formula" title="Permalink"></a></h2><p>Compute the full weight multiplicity dictionary of an irreducible representation <span>$\mathrm{V}(\lambda)$</span>. Returns a <code>Dict{Vector{Int}, BigInt}</code> mapping weight coordinates (in the fundamental weight basis) to their multiplicities:</p><pre><code class="language-julia-repl hljs">julia&gt; m = freudenthal_formula(ω1);
+
+julia&gt; length(m)   # V(ω1) of A3 has 4 weights
+4
+
+julia&gt; sum(values(m)) == degree(ω1)   # total = dimension
+true</code></pre><p>The convenience function <code>weight_multiplicity</code> returns the multiplicity of a single weight.  For example, the <span>$\mathrm{A}_2$</span> adjoint representation <span>$\mathrm{V}(\omega_1 + \omega_2)$</span> has dimension 8, and the zero weight has multiplicity 2:</p><pre><code class="language-julia-repl hljs">julia&gt; adj = fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2);
+
+julia&gt; weight_multiplicity(adj, zero(adj))
+2</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.freudenthal_formula"><a class="docstring-binding" href="#Semisimple.freudenthal_formula"><code>Semisimple.freudenthal_formula</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">freudenthal_formula(λ::WeightLatticeElem) -&gt; Dict{Vector{Int}, BigInt}</code></pre><p>Compute the full weight multiplicity dictionary of the irreducible representation <span>$\mathrm{V}(λ)$</span>.</p><p>Returns a dictionary mapping <em>every</em> weight (in fundamental weight coordinates) to its multiplicity. Only weights with non-zero multiplicity are included.</p><p>Multiplicities are returned as <code>BigInt</code> because they can exceed <code>typemax(Int64)</code> for large representations (e.g. <span>$\mathrm{V}(ρ)$</span> of E₈).</p><p>Internally, this calls <a href="#Semisimple.dominant_character"><code>dominant_character</code></a> to compute multiplicities of dominant weights via Freudenthal&#39;s recursion, then expands each dominant weight to its full Weyl orbit.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; mults = freudenthal_formula(ω1);
+
+julia&gt; mults[[1, 0]]
+1
+
+julia&gt; sum(values(mults))  # = dim V(ω1) = 3
+3
+
+julia&gt; ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; mults = freudenthal_formula(ω1 + ω2);  # adjoint of A2
+
+julia&gt; length(mults)  # 7 distinct weights
+7
+
+julia&gt; sum(values(mults))  # dim = 8
+8</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L373-L413">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.weight_multiplicity"><a class="docstring-binding" href="#Semisimple.weight_multiplicity"><code>Semisimple.weight_multiplicity</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">weight_multiplicity(λ::WeightLatticeElem, μ::WeightLatticeElem) -&gt; BigInt</code></pre><p>Return the multiplicity of weight <code>μ</code> in the irreducible representation <span>$\mathrm{V}(λ)$</span>, by looking up the dominant weight in the Weyl orbit of <code>μ</code> in <a href="#Semisimple.dominant_character"><code>dominant_character</code></a>. The return type is <code>BigInt</code> because multiplicities in large representations (e.g. <span>$\mathrm{V}(ρ)$</span> of E₈) can exceed <code>typemax(Int64)</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1); ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; weight_multiplicity(ω1 + ω2, zero(ω1))   # zero weight of adjoint
+2</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L639-L657">source</a></section></details></article><h2 id="Tensor-products"><a class="docs-heading-anchor" href="#Tensor-products">Tensor products</a><a id="Tensor-products-1"></a><a class="docs-heading-anchor-permalink" href="#Tensor-products" title="Permalink"></a></h2><h3 id="Brauer–Klimyk-(general)"><a class="docs-heading-anchor" href="#Brauer–Klimyk-(general)">Brauer–Klimyk (general)</a><a id="Brauer–Klimyk-(general)-1"></a><a class="docs-heading-anchor-permalink" href="#Brauer–Klimyk-(general)" title="Permalink"></a></h3><p>The default tensor product algorithm works for all types:</p><pre><code class="language-julia-repl hljs">julia&gt; tensor_product(ω1, ω1)   # V ⊗ V = Sym²V ⊕ ⋀²V
+A3(2, 0, 0) + A3(0, 1, 0)
+
+julia&gt; tensor_product(ω1, ω2)
+A3(1, 1, 0) + A3(0, 0, 1)</code></pre><p>Tensor product of a weight with the trivial representation:</p><pre><code class="language-julia-repl hljs">julia&gt; ω3 = fundamental_weight(TypeA(3), 3);
+
+julia&gt; tensor_product(ω1, ω3)   # V(ω1) ⊗ V(ω3) contains trivial
+A3(1, 0, 1) + A3(0, 0, 0)</code></pre><h3 id="Littlewood–Richardson-(type-A)"><a class="docs-heading-anchor" href="#Littlewood–Richardson-(type-A)">Littlewood–Richardson (type A)</a><a id="Littlewood–Richardson-(type-A)-1"></a><a class="docs-heading-anchor-permalink" href="#Littlewood–Richardson-(type-A)" title="Permalink"></a></h3><p>For type A, the Littlewood–Richardson rule provides a faster tensor product algorithm.  It is used automatically by <code>tensor_product</code> for type A inputs:</p><pre><code class="language-julia-repl hljs">julia&gt; ω1_a4 = fundamental_weight(TypeA(4), 1);
+
+julia&gt; ω2_a4 = fundamental_weight(TypeA(4), 2);
+
+julia&gt; lr_tensor_product(ω1_a4, ω2_a4)
+A4(1, 1, 0, 0) + A4(0, 0, 1, 0)</code></pre><pre><code class="language-julia-repl hljs">julia&gt; λ = WeightLatticeElem(TypeA(4), [2, 1, 0, 0]);
+
+julia&gt; r = tensor_product(λ, λ);
+
+julia&gt; length(r.terms)   # number of irreducible components
+11
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == degree(λ)^2
+true</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.tensor_product"><a class="docstring-binding" href="#Semisimple.tensor_product"><code>Semisimple.tensor_product</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">tensor_product(V::WeylCharacter, W::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Tensor product decomposition of two virtual characters. Iterates over all pairs <code>(λ, m)</code> in <code>V</code> and <code>(μ, n)</code> in <code>W</code>, computes <code>tensor_product(λ, μ)</code> via Brauer–Klimyk, and accumulates <code>m * n * result</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; V * V == Sym(2, V) + ⋀(2, V)
+true
+
+julia&gt; V^3  # right-to-left tensor power
+A2(3, 0) + 2*A2(1, 1) + A2(0, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L339-L360">source</a></section><section><div><pre><code class="language-julia hljs">tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem) -&gt; WeylCharacter</code></pre><p>Decompose the tensor product <span>$\mathrm{V}(λ) \otimes \mathrm{V}(μ)$</span> into irreducibles using the Brauer–Klimyk algorithm. The Freudenthal formula is applied to whichever factor has smaller dimension, for efficiency. In type <span>$\mathrm{A}$</span> the Littlewood–Richardson rule is used instead, which is typically much faster.  When there turn out to be too many tableaux it switches to Brauer–Klimyk; use <a href="#Semisimple.lr_tensor_product"><code>lr_tensor_product</code></a> to avoid this.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1); ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; tensor_product(ω1, ω1)
+A2(2, 0) + A2(0, 1)
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1); tensor_product(ω1, ω1)
+A3(2, 0, 0) + A3(0, 1, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L994-L1016">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.lr_tensor_product"><a class="docstring-binding" href="#Semisimple.lr_tensor_product"><code>Semisimple.lr_tensor_product</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">lr_tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem) -&gt; WeylCharacter</code></pre><p>Decompose <span>$\mathrm{V}(λ) \otimes \mathrm{V}(μ)$</span> into irreducibles using the Littlewood–Richardson rule. This is specific to type <span>$\mathrm{A}$</span> and is typically much faster than the general Brauer–Klimyk algorithm.</p><p>The algorithm converts highest weights to partitions, enumerates LR skew tableaux of shape <span>$ν / α$</span> with content <span>$β$</span> (where <span>$α$</span> and <span>$β$</span> are the partitions for <span>$λ$</span> and <span>$μ$</span>), and reads off the multiplicities <span>$c^ν_{αβ}$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1); ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; lr_tensor_product(ω1, ω1)
+A2(2, 0) + A2(0, 1)
+
+julia&gt; lr_tensor_product(ω1, ω2)
+A2(1, 1) + A2(0, 0)
+
+julia&gt; lr_tensor_product(ω1 + ω2, ω1)  # 8 ⊗ 3 in A2
+A2(2, 1) + A2(1, 0) + A2(0, 2)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L908-L935">source</a></section></details></article><h2 id="Duality"><a class="docs-heading-anchor" href="#Duality">Duality</a><a id="Duality-1"></a><a class="docs-heading-anchor-permalink" href="#Duality" title="Permalink"></a></h2><p>The dual (contragredient) representation:</p><pre><code class="language-julia-repl hljs">julia&gt; dual(WeylCharacter(ω1))
+A3(0, 0, 1)
+
+julia&gt; dual(WeylCharacter(ω3))
+A3(1, 0, 0)
+
+julia&gt; dual(WeylCharacter(ω2))   # self-dual for A3
+A3(0, 1, 0)</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.dual"><a class="docstring-binding" href="#Semisimple.dual"><code>Semisimple.dual</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">dual(λ::WeightLatticeElem) -&gt; WeightLatticeElem</code></pre><p>Highest weight of the contragredient (dual) representation: <code>λ* = -w₀(λ)</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1); ω2 = fundamental_weight(TypeA(2), 2);
+
+julia&gt; dual(ω1) == ω2
+true
+
+julia&gt; [dual(fundamental_weight(TypeA(3), i)) for i in 1:3]
+3-element Vector{WeightLatticeElem}:
+ ω3
+ ω2
+ ω1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1061-L1081">source</a></section><section><div><pre><code class="language-julia hljs">dual(V::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Dual of a virtual character: each summand <span>$\mathrm{V}(λ)$</span> maps to <span>$\mathrm{V}(λ^*)$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; dual(WeylCharacter(ω1))
+A2(0, 1)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1083-L1097">source</a></section></details></article><h2 id="Adams-operators"><a class="docs-heading-anchor" href="#Adams-operators">Adams operators</a><a id="Adams-operators-1"></a><a class="docs-heading-anchor-permalink" href="#Adams-operators" title="Permalink"></a></h2><p>The Adams operator <span>$\psi^k$</span> scales every weight of <span>$\mathrm{V}(\lambda)$</span> by <span>$k$</span>. The result is returned as a <code>Dict{Vector{Int}, BigInt}</code> mapping weight coordinates to multiplicities (not decomposed into irreducibles). Use <a href="#Semisimple.character_from_weights"><code>character_from_weights</code></a> to convert it to a <code>WeylCharacter</code>:</p><pre><code class="language-julia-repl hljs">julia&gt; ω1_a2 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; ψ2 = adams_operator(ω1_a2, 2);
+
+julia&gt; length(ψ2)   # number of distinct weights
+3</code></pre><p>The Newton identity connects Adams operators to symmetric/exterior powers: <span>$\psi^2(\mathrm{V}) = \mathrm{Sym}^2(\mathrm{V}) - \bigwedge^2(\mathrm{V})$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; ψ2_char = character_from_weights(TypeA(2), ψ2);
+
+julia&gt; ψ2_char == Sym(2, ω1_a2) - ⋀(2, ω1_a2)
+true</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.adams_operator"><a class="docstring-binding" href="#Semisimple.adams_operator"><code>Semisimple.adams_operator</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">adams_operator(λ::WeightLatticeElem, k::Integer) -&gt; Dict{Vector{Int}, BigInt}</code></pre><p>Compute the <code>k</code>-th Adams operator <span>$ψ^k(\mathrm{V}(λ))$</span>, returned as a dictionary of weight multiplicities (not decomposed into irreducibles).</p><p>The Adams operator scales every weight by <code>k</code>: if <span>$\mathrm{V}(λ)$</span> has weight multiplicity <span>$m(μ)$</span>, then <span>$ψ^k(\mathrm{V}(λ))$</span> has <span>$m(μ)$</span> at weight <span>$kμ$</span>. Multiplicities are stored as <code>BigInt</code> (propagated from <a href="#Semisimple.freudenthal_formula"><code>freudenthal_formula</code></a>).</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; m = adams_operator(fundamental_weight(TypeA(2), 1), 2);
+
+julia&gt; length(m), m[[2, 0]]
+(3, 1)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1106-L1126">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.character_from_weights"><a class="docstring-binding" href="#Semisimple.character_from_weights"><code>Semisimple.character_from_weights</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">character_from_weights(DT::DynkinType, multiplicities::Dict{Vector{Int}, &lt;:Integer}) -&gt; WeylCharacter</code></pre><p>Given a dictionary of weight multiplicities (as from Freudenthal), decompose the representation into a formal sum of irreducibles (a virtual character if some multiplicities are negative).</p><p>Uses the &quot;peeling&quot; algorithm: at each step find the dominant weight with the largest root-basis height <code>ht_root(λ) = (col-sums of C⁻¹)·λ</code> (with ties broken in favour of dominant weights — necessary for minuscule representations of simply-laced types), subtract the Freudenthal multiplicities of that irreducible, and repeat until <code>mults</code> is empty.</p><p>The root-basis height is the unique correct linear height for the peeling order: it is strictly positive on positive roots, strictly larger on the dominant weight of each Weyl orbit than on any non-dominant orbit member, and handles all Lie types (including G₂ where the Cartan symmetrizer gives the wrong order).</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; character_from_weights(TypeA(2), freudenthal_formula(ω1))
+A2(1, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1733-L1760">source</a></section></details></article><h2 id="Exterior-powers"><a class="docs-heading-anchor" href="#Exterior-powers">Exterior powers</a><a id="Exterior-powers-1"></a><a class="docs-heading-anchor-permalink" href="#Exterior-powers" title="Permalink"></a></h2><p>The <span>$k$</span>-th exterior power <span>$\bigwedge^k \mathrm{V}$</span> is computed via the <strong>Newton–Girard recurrence</strong>, which relates exterior powers to Adams operators (power-sum symmetric functions):</p><p class="math-container">\[k \cdot \bigwedge\nolimits^k(\mathrm{V}) = \sum_{r=1}^{k} (-1)^{r-1}\, \psi^r(\mathrm{V}) \cdot \bigwedge\nolimits^{k-r}(\mathrm{V})\]</p><p>This is the representation-ring analogue of the classical identity <span>$k \, e_k = \sum_{r=1}^{k} (-1)^{r-1} p_r \, e_{k-r}$</span> relating elementary symmetric polynomials <span>$e_k$</span> to power-sum polynomials <span>$p_r$</span>.</p><p>Both <code>WeightLatticeElem</code> and <code>WeylCharacter</code> are accepted:</p><pre><code class="language-julia-repl hljs">julia&gt; ⋀(2, V)   # ⋀²V(ω1) of A3 = V(ω2)
+A3(0, 1, 0)
+
+julia&gt; ⋀(3, V)   # ⋀³V(ω1) of A3 = V(ω3)
+A3(0, 0, 1)
+
+julia&gt; ⋀(4, V)   # top exterior power = trivial (det)
+A3(0, 0, 0)
+
+julia&gt; ⋀(5, V)   # exceeds dim = 0
+0</code></pre><h3 id="Dimension-identity"><a class="docs-heading-anchor" href="#Dimension-identity">Dimension identity</a><a id="Dimension-identity-1"></a><a class="docs-heading-anchor-permalink" href="#Dimension-identity" title="Permalink"></a></h3><p><span>$\dim \bigwedge^k \mathrm{V} = \binom{\dim \mathrm{V}}{k}$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; r = ⋀(2, V);
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == binomial(4, 2)
+true</code></pre><h3 id="Type-A-fundamental-representations"><a class="docs-heading-anchor" href="#Type-A-fundamental-representations">Type A fundamental representations</a><a id="Type-A-fundamental-representations-1"></a><a class="docs-heading-anchor-permalink" href="#Type-A-fundamental-representations" title="Permalink"></a></h3><p>For <span>$\mathrm{A}_n$</span>, <span>$\bigwedge^k \mathrm{V}(\omega_1) = \mathrm{V}(\omega_k)$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; ω = [fundamental_weight(TypeA(5), i) for i in 1:5];
+
+julia&gt; all(⋀(k, WeylCharacter(ω[1])) == WeylCharacter(ω[k]) for k in 1:5)
+true</code></pre><h3 id="Non-minuscule-exterior-powers"><a class="docs-heading-anchor" href="#Non-minuscule-exterior-powers">Non-minuscule exterior powers</a><a id="Non-minuscule-exterior-powers-1"></a><a class="docs-heading-anchor-permalink" href="#Non-minuscule-exterior-powers" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; adj = ω1 + ω3;   # adjoint of A3 (15-dim)
+
+julia&gt; r = ⋀(2, adj);
+
+julia&gt; is_effective(r)
+true
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == binomial(15, 2)
+true</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.exterior_power"><a class="docstring-binding" href="#Semisimple.exterior_power"><code>Semisimple.exterior_power</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">exterior_power(λ::WeightLatticeElem, k::Integer) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th exterior power <span>$\bigwedge^k \mathrm{V}(λ)$</span> of the irreducible representation with highest weight <code>λ</code>, using the Newton–Girard recurrence:</p><p><span>$k \cdot \bigwedge\nolimits^k(\mathrm{V}) = \sum_{r=1}^{k} (-1)^{r-1} ψ^r(\mathrm{V}) \cdot \bigwedge\nolimits^{k-r}(\mathrm{V})$</span></p><p>This is the representation-ring analogue of the classical identity <span>$k \, e_k = \sum_{r=1}^{k} (-1)^{r-1} p_r \, e_{k-r}$</span> relating the elementary symmetric polynomials <span>$e_k$</span> to the power-sum polynomials <span>$p_r$</span>. Here the Adams operator <span>$ψ^r$</span> plays the role of <span>$p_r$</span>.</p><p>Results are memoized for efficiency in recursive calls.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; spin = fundamental_weight(TypeB(3), 3);  # B3 spin rep, dim 8
+
+julia&gt; ⋀(6, spin)
+B3(1, 0, 0) + B3(0, 1, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1259-L1283">source</a></section><section><div><pre><code class="language-julia hljs">exterior_power(V::WeylCharacter, k::Integer) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th exterior power <span>$\bigwedge^k(V)$</span> of a virtual character <code>V</code>.</p><p>For an irreducible character <span>$V = \mathrm{V}(λ)$</span> this delegates to the weight-level <a href="#Semisimple.exterior_power"><code>exterior_power(λ, k)</code></a>. For a general virtual character <span>$V = \sum_i m_i \mathrm{V}(λ_i)$</span> the Newton–Girard recurrence is applied at the level of characters, with the Adams operator applied component-wise:</p><p><span>$k \cdot \bigwedge\nolimits^k(V) = \sum_{r=1}^{k} (-1)^{r-1} ψ^r(V) \cdot \bigwedge\nolimits^{k-r}(V)$</span></p><p>Results are memoized.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1);
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; exterior_power(V, 2)
+A3(0, 1, 0)
+
+julia&gt; exterior_power(V, 4)   # top exterior power = trivial (det)
+A3(0, 0, 0)
+
+julia&gt; exterior_power(V, 5)   # exceeds dimension = 0
+0
+
+julia&gt; exterior_power(V, 2) == exterior_power(ω1, 2)
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1299-L1333">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.⋀"><a class="docstring-binding" href="#Semisimple.⋀"><code>Semisimple.⋀</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">⋀(k::Integer, λ::WeightLatticeElem) -&gt; WeylCharacter
+⋀(k::Integer, V::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th exterior power.  Shorthand for <a href="#Semisimple.exterior_power"><code>exterior_power</code></a>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1);
+
+julia&gt; ⋀(2, ω1) == WeylCharacter(fundamental_weight(TypeA(3), 2))
+true
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; ⋀(2, V) == WeylCharacter(fundamental_weight(TypeA(3), 2))
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1390-L1410">source</a></section></details></article><h2 id="Symmetric-powers"><a class="docs-heading-anchor" href="#Symmetric-powers">Symmetric powers</a><a id="Symmetric-powers-1"></a><a class="docs-heading-anchor-permalink" href="#Symmetric-powers" title="Permalink"></a></h2><p>The <span>$k$</span>-th symmetric power <span>$\mathrm{Sym}^k \mathrm{V}$</span> is likewise computed via the <strong>Newton–Girard recurrence</strong>:</p><p class="math-container">\[k \cdot \mathrm{Sym}^k(\mathrm{V}) = \sum_{r=1}^{k} \psi^r(\mathrm{V}) \cdot \mathrm{Sym}^{k-r}(\mathrm{V})\]</p><p>This is the representation-ring analogue of the identity <span>$k \, h_k = \sum_{r=1}^{k} p_r \, h_{k-r}$</span> for complete homogeneous symmetric polynomials <span>$h_k$</span>.</p><p>Both <code>WeightLatticeElem</code> and <code>WeylCharacter</code> are accepted:</p><pre><code class="language-julia-repl hljs">julia&gt; Sym(2, V)   # Sym² of std rep of A3
+A3(2, 0, 0)
+
+julia&gt; Sym(0, V)   # Sym⁰ = trivial
+A3(0, 0, 0)
+
+julia&gt; Sym(1, V)   # Sym¹ = identity
+A3(1, 0, 0)</code></pre><h3 id="Type-A:-always-irreducible-for-ω"><a class="docs-heading-anchor" href="#Type-A:-always-irreducible-for-ω">Type A: always irreducible for ω₁</a><a id="Type-A:-always-irreducible-for-ω-1"></a><a class="docs-heading-anchor-permalink" href="#Type-A:-always-irreducible-for-ω" title="Permalink"></a></h3><p>For <span>$\mathrm{A}_n$</span>, <span>$\mathrm{Sym}^k \mathrm{V}(\omega_1) = \mathrm{V}(k\omega_1)$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; all(Sym(k, V) == WeylCharacter(k * ω1) for k in 1:5)
+true</code></pre><h3 id="Dimension-identity-2"><a class="docs-heading-anchor" href="#Dimension-identity-2">Dimension identity</a><a class="docs-heading-anchor-permalink" href="#Dimension-identity-2" title="Permalink"></a></h3><p><span>$\dim \mathrm{Sym}^k \mathrm{V} = \binom{\dim \mathrm{V} + k - 1}{k}$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; r = Sym(3, V);
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == binomial(4 + 2, 3)
+true</code></pre><h3 id="Newton-identity:-V-V-SymV-V"><a class="docs-heading-anchor" href="#Newton-identity:-V-V-SymV-V">Newton identity: V ⊗ V = Sym²V ⊕ ⋀²V</a><a id="Newton-identity:-V-V-SymV-V-1"></a><a class="docs-heading-anchor-permalink" href="#Newton-identity:-V-V-SymV-V" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; V * V == Sym(2, V) + ⋀(2, V)
+true
+
+julia&gt; ω1_g2 = fundamental_weight(TypeG2, 1);
+
+julia&gt; W_g2 = WeylCharacter(ω1_g2);
+
+julia&gt; W_g2 * W_g2 == Sym(2, W_g2) + ⋀(2, W_g2)
+true</code></pre><h3 id="Reducible-character-example"><a class="docs-heading-anchor" href="#Reducible-character-example">Reducible character example</a><a id="Reducible-character-example-1"></a><a class="docs-heading-anchor-permalink" href="#Reducible-character-example" title="Permalink"></a></h3><p><code>Sym</code> and <code>⋀</code> also accept general <code>WeylCharacter</code> values (not just irreducibles). Scaling <span>$V \mapsto 2V$</span> adds a copy, so: <span>$\mathrm{Sym}^2(2V) = 3\,\mathrm{Sym}^2(V) \oplus \bigwedge^2(V)$</span>:</p><pre><code class="language-julia-repl hljs">julia&gt; symmetric_power(2 * V, 2) == 3 * Sym(2, V) + ⋀(2, V)
+true</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.symmetric_power"><a class="docstring-binding" href="#Semisimple.symmetric_power"><code>Semisimple.symmetric_power</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">symmetric_power(λ::WeightLatticeElem, k::Integer) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th symmetric power <span>$\mathrm{Sym}^k \mathrm{V}(λ)$</span> of the irreducible representation with highest weight <code>λ</code>, using the Newton–Girard recurrence:</p><p><span>$k \cdot \mathrm{Sym}^k(\mathrm{V}) = \sum_{r=1}^{k} ψ^r(\mathrm{V}) \cdot \mathrm{Sym}^{k-r}(\mathrm{V})$</span></p><p>This is the representation-ring analogue of the classical identity <span>$k \, h_k = \sum_{r=1}^{k} p_r \, h_{k-r}$</span> relating the complete homogeneous symmetric polynomials <span>$h_k$</span> to the power-sum polynomials <span>$p_r$</span>. Here the Adams operator <span>$ψ^r$</span> plays the role of <span>$p_r$</span>.</p><p>Results are memoized for efficiency in recursive calls.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; spin = fundamental_weight(TypeB(3), 3);  # B3 spin rep, dim 8
+
+julia&gt; Sym(6, spin)
+B3(0, 0, 6) + B3(0, 0, 4) + B3(0, 0, 2) + B3(0, 0, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1135-L1159">source</a></section><section><div><pre><code class="language-julia hljs">symmetric_power(V::WeylCharacter, k::Integer) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th symmetric power <span>$\mathrm{Sym}^k(V)$</span> of a virtual character <code>V</code>.</p><p>For an irreducible character <span>$V = \mathrm{V}(λ)$</span> this delegates to the weight-level <a href="#Semisimple.symmetric_power"><code>symmetric_power(λ, k)</code></a>. For a general virtual character <span>$V = \sum_i m_i \mathrm{V}(λ_i)$</span> the Newton–Girard recurrence is applied at the level of characters, with the Adams operator applied component-wise:</p><p><span>$k \cdot \mathrm{Sym}^k(V) = \sum_{r=1}^{k} ψ^r(V) \cdot \mathrm{Sym}^{k-r}(V)$</span></p><p>Results are memoized.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; symmetric_power(V, 2)
+A2(2, 0)
+
+julia&gt; symmetric_power(V, 3)
+A2(3, 0)
+
+julia&gt; symmetric_power(V, 0) == WeylCharacter(zero(ω1))
+true
+
+julia&gt; # Sym²(V ⊕ V) = 3·Sym²V ⊕ ⋀²V (dimension identity: C(6+1,2) = 21)
+       symmetric_power(2 * V, 2) == 3 * symmetric_power(V, 2) + exterior_power(V, 2)
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1209-L1244">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.Sym"><a class="docstring-binding" href="#Semisimple.Sym"><code>Semisimple.Sym</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">Sym(k::Integer, λ::WeightLatticeElem) -&gt; WeylCharacter
+Sym(k::Integer, V::WeylCharacter) -&gt; WeylCharacter</code></pre><p>Compute the <code>k</code>-th symmetric power.  Shorthand for <a href="#Semisimple.symmetric_power"><code>symmetric_power</code></a>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(2), 1);
+
+julia&gt; Sym(2, ω1)
+A2(2, 0)
+
+julia&gt; V = WeylCharacter(ω1);
+
+julia&gt; Sym(2, V)
+A2(2, 0)
+
+julia&gt; Sym(2, V) == Sym(2, ω1)
+true
+
+julia&gt; degree(highest_weight(Sym(3, V)))
+10</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1362-L1388">source</a></section></details></article><h2 id="Plethysm-(Schur-functors)"><a class="docs-heading-anchor" href="#Plethysm-(Schur-functors)">Plethysm (Schur functors)</a><a id="Plethysm-(Schur-functors)-1"></a><a class="docs-heading-anchor-permalink" href="#Plethysm-(Schur-functors)" title="Permalink"></a></h2><p>The <strong>plethysm</strong> <span>$s_\lambda(\mathrm{V}(\mu))$</span> applies the Schur functor associated to a partition <span>$\lambda \vdash n$</span> to an irreducible representation <span>$\mathrm{V}(\mu)$</span>.  Symmetric and exterior powers are special cases:</p><ul><li><span>$s_{(n)} = \mathrm{Sym}^n$</span></li><li><span>$s_{(1^n)} = \bigwedge^n$</span></li></ul><p>The general formula uses the <strong>Murnaghan–Nakayama rule</strong> for <span>$S_n$</span> characters and <strong>Adams operators</strong> (power-sum symmetric functions):</p><p class="math-container">\[s_\lambda(\mathrm{V}) = \frac{1}{n!} \sum_{\kappa \vdash n}
+\chi^\lambda(\kappa) \cdot |\mathrm{Cl}(\kappa)| \cdot
+\psi^{\kappa_1}(\mathrm{V}) \otimes \cdots \otimes \psi^{\kappa_m}(\mathrm{V})\]</p><pre><code class="language-julia-repl hljs">julia&gt; plethysm([2], ω1) == Sym(2, V)   # one-row partition = Sym
+true
+
+julia&gt; plethysm([1, 1], ω1) == ⋀(2, V)  # one-column partition = ⋀
+true
+
+julia&gt; plethysm([2, 1], ω1)               # mixed symmetry S_{(2,1)}
+A3(1, 1, 0)
+
+julia&gt; degree(plethysm([2, 1], ω1))       # mixed-symmetry representation of A3
+20</code></pre><h3 id="Plethysm-on-non-simply-laced-types"><a class="docs-heading-anchor" href="#Plethysm-on-non-simply-laced-types">Plethysm on non-simply-laced types</a><a id="Plethysm-on-non-simply-laced-types-1"></a><a class="docs-heading-anchor-permalink" href="#Plethysm-on-non-simply-laced-types" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; plethysm([2], ω1_g2) == Sym(2, W_g2)
+true
+
+julia&gt; plethysm([1, 1], ω1_g2) == ⋀(2, W_g2)
+true</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.plethysm"><a class="docstring-binding" href="#Semisimple.plethysm"><code>Semisimple.plethysm</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">plethysm(λ::Vector{&lt;:Integer}, μ::WeightLatticeElem) -&gt; WeylCharacter</code></pre><p>Compute the plethysm <span>$s_λ(\mathrm{V}(μ))$</span>, where <span>$λ$</span> is a partition of <span>$n$</span> (parts in weakly decreasing order) and <span>$\mathrm{V}(μ)$</span> is the irreducible representation with highest weight <span>$μ$</span>.</p><p>The Schur functor <span>$s_λ$</span> generalises symmetric and exterior powers:</p><ul><li><span>$s_{(n)} = \mathrm{Sym}^n$</span></li><li><span>$s_{(1,1,…,1)} = \bigwedge^n$</span></li></ul><p>Uses the Murnaghan–Nakayama rule for <span>$S_n$</span> characters and the formula:</p><p class="math-container">\[s_λ(\mathrm{V}) = \frac{1}{n!} \sum_{κ \vdash n} χ^λ(κ) \cdot |\mathrm{Cl}(κ)| \cdot ψ^{κ_1}(\mathrm{V}) \otimes \cdots \otimes ψ^{κ_m}(\mathrm{V})\]</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; ω1 = fundamental_weight(TypeA(3), 1);
+
+julia&gt; plethysm([2], ω1) == Sym(2, ω1)
+true
+
+julia&gt; plethysm([1, 1], ω1) == ⋀(2, ω1)
+true
+
+julia&gt; plethysm([2, 1], ω1)  # Mixed symmetry: S_{(2,1)} functor
+A3(1, 1, 0)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1626-L1658">source</a></section></details></article><h2 id="Reconstructing-characters-from-weights"><a class="docs-heading-anchor" href="#Reconstructing-characters-from-weights">Reconstructing characters from weights</a><a id="Reconstructing-characters-from-weights-1"></a><a class="docs-heading-anchor-permalink" href="#Reconstructing-characters-from-weights" title="Permalink"></a></h2><p>Given a weight multiplicity dictionary (e.g. from an Adams operator), recover the Weyl character decomposition:</p><pre><code class="language-julia-repl hljs">julia&gt; m = Dict([1, 0, 0] =&gt; 1, [-1, 1, 0] =&gt; 1,
+                [0, -1, 1] =&gt; 1, [0, 0, -1] =&gt; 1);
+
+julia&gt; V_rec = character_from_weights(TypeA(3), m);
+
+julia&gt; is_irreducible(V_rec)
+true
+
+julia&gt; highest_weight(V_rec) == ω1
+true</code></pre><h2 id="Cross-type-examples"><a class="docs-heading-anchor" href="#Cross-type-examples">Cross-type examples</a><a id="Cross-type-examples-1"></a><a class="docs-heading-anchor-permalink" href="#Cross-type-examples" title="Permalink"></a></h2><h3 id="B:-spin-representation"><a class="docs-heading-anchor" href="#B:-spin-representation">B₃: spin representation</a><a id="B:-spin-representation-1"></a><a class="docs-heading-anchor-permalink" href="#B:-spin-representation" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; ω3_b3 = fundamental_weight(TypeB(3), 3);
+
+julia&gt; degree(ω3_b3)   # 8-dim spin rep
+8
+
+julia&gt; spin = WeylCharacter(ω3_b3);
+
+julia&gt; r = ⋀(2, spin);
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == binomial(8, 2)
+true</code></pre><h3 id="G:-7-dimensional-representation"><a class="docs-heading-anchor" href="#G:-7-dimensional-representation">G₂: 7-dimensional representation</a><a id="G:-7-dimensional-representation-1"></a><a class="docs-heading-anchor-permalink" href="#G:-7-dimensional-representation" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; degree(ω1_g2)
+7
+
+julia&gt; r = Sym(2, W_g2);
+
+julia&gt; is_effective(r)
+true
+
+julia&gt; sum(m * degree(μ) for (μ, m) in r.terms) == binomial(7 + 1, 2)
+true</code></pre><h3 id="E:-adjoint-representation"><a class="docs-heading-anchor" href="#E:-adjoint-representation">E₈: adjoint representation</a><a id="E:-adjoint-representation-1"></a><a class="docs-heading-anchor-permalink" href="#E:-adjoint-representation" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; ω8_e8 = fundamental_weight(TypeE(8), 8);
+
+julia&gt; degree(ω8_e8)   # 248-dim adjoint
+248
+
+julia&gt; r = ⋀(2, WeylCharacter(ω8_e8));
+
+julia&gt; length(r.terms)   # 2 irreducible components
+2</code></pre><h2 id="Representation-invariants"><a class="docs-heading-anchor" href="#Representation-invariants">Representation invariants</a><a id="Representation-invariants-1"></a><a class="docs-heading-anchor-permalink" href="#Representation-invariants" title="Permalink"></a></h2><p>Semisimple.jl provides several classical invariants attached to irreducible representations.</p><h3 id="Dynkin-index"><a class="docs-heading-anchor" href="#Dynkin-index">Dynkin index</a><a id="Dynkin-index-1"></a><a class="docs-heading-anchor-permalink" href="#Dynkin-index" title="Permalink"></a></h3><p>The <strong>Dynkin index</strong> of <span>$\mathrm{V}(λ)$</span> is the proportionality constant between the trace form on <span>$\mathrm{V}(λ)$</span> and the Killing form:</p><p class="math-container">\[I(λ) = \frac{\dim \mathrm{V}(λ) \cdot (λ,\, λ + 2ρ)}{2\,\dim \mathfrak{g}}\]</p><p>where the inner product is normalized so that long roots have squared length&amp;nbsp;2. Equivalently, Semisimple.jl divides its internal bilinear form by <span>$(\theta,\theta)/2$</span>. For the adjoint representation, <span>$I(θ) = h^∨$</span> (the dual Coxeter number).</p><pre><code class="language-julia-repl hljs">julia&gt; dynkin_index(fundamental_weight(TypeA(3), 1))
+1//2
+
+julia&gt; adj = adjoint_representation(TypeA(3));
+
+julia&gt; dynkin_index(highest_weight(adj)) == dual_coxeter_number(TypeA(3))
+true</code></pre><h3 id="Casimir-eigenvalue"><a class="docs-heading-anchor" href="#Casimir-eigenvalue">Casimir eigenvalue</a><a id="Casimir-eigenvalue-1"></a><a class="docs-heading-anchor-permalink" href="#Casimir-eigenvalue" title="Permalink"></a></h3><p>The eigenvalue of the quadratic Casimir element on <span>$\mathrm{V}(λ)$</span> is <span>$c(λ) = 2(λ, λ + 2ρ)/(\theta,\theta)$</span>, where <span>$\theta$</span> is the highest root. This normalizes long roots to have squared length 2:</p><pre><code class="language-julia-repl hljs">julia&gt; casimir_eigenvalue(fundamental_weight(TypeA(3), 1))
+15//4
+
+julia&gt; casimir_eigenvalue(fundamental_weight(TypeB(3), 3))
+21//4</code></pre><h3 id="Congruency-class"><a class="docs-heading-anchor" href="#Congruency-class">Congruency class</a><a id="Congruency-class-1"></a><a class="docs-heading-anchor-permalink" href="#Congruency-class" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; congruency_class(fundamental_weight(TypeA(3), 1))
+1
+
+julia&gt; congruency_class(fundamental_weight(TypeD(4), 3))
+(1, 0)</code></pre><h3 id="Self-duality-and-Frobenius–Schur-indicator"><a class="docs-heading-anchor" href="#Self-duality-and-Frobenius–Schur-indicator">Self-duality and Frobenius–Schur indicator</a><a id="Self-duality-and-Frobenius–Schur-indicator-1"></a><a class="docs-heading-anchor-permalink" href="#Self-duality-and-Frobenius–Schur-indicator" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; is_self_dual(fundamental_weight(TypeB(3), 1))
+true
+
+julia&gt; frobenius_schur_indicator(fundamental_weight(TypeB(3), 1))
+1
+
+julia&gt; frobenius_schur_indicator(fundamental_weight(TypeC(2), 1))
+-1
+
+julia&gt; frobenius_schur_indicator(fundamental_weight(TypeA(2), 1))
+0</code></pre><h3 id="Adjoint-representation"><a class="docs-heading-anchor" href="#Adjoint-representation">Adjoint representation</a><a id="Adjoint-representation-1"></a><a class="docs-heading-anchor-permalink" href="#Adjoint-representation" title="Permalink"></a></h3><pre><code class="language-julia-repl hljs">julia&gt; adj = adjoint_representation(TypeE(8));
+
+julia&gt; degree(adj)
+248</code></pre><article><details class="docstring" open="true"><summary id="Semisimple.dynkin_index"><a class="docstring-binding" href="#Semisimple.dynkin_index"><code>Semisimple.dynkin_index</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">dynkin_index(λ::WeightLatticeElem) -&gt; Rational{BigInt}</code></pre><p>Compute the Dynkin index of the irreducible representation <span>$\mathrm{V}(λ)$</span>:</p><p class="math-container">\[\ell(λ) = \frac{\dim \mathrm{V}(λ)}{2 \dim \mathfrak{g}} \cdot (λ,\, λ + 2ρ)\]</p><p>where <code>ρ</code> is the Weyl vector, <code>\dim \mathfrak{g}</code> is the dimension of the Lie algebra, and the bilinear form is normalized so long roots have squared length</p><ol><li></li></ol><p>For the adjoint representation, the Dynkin index equals the dual Coxeter number. The result is always a non-negative half-integer.</p><p>Only defined for simple types: a representation of a product has one index for each simple factor, so product types throw an <code>ArgumentError</code>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; dynkin_index(fundamental_weight(TypeA(2), 1))
+1//2
+
+julia&gt; dynkin_index(fundamental_weight(TypeE(8), 8))
+30//1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1804-L1833">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.casimir_eigenvalue"><a class="docstring-binding" href="#Semisimple.casimir_eigenvalue"><code>Semisimple.casimir_eigenvalue</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">casimir_eigenvalue(λ::WeightLatticeElem) -&gt; Rational{Int}</code></pre><p>Compute the eigenvalue of the quadratic Casimir operator on the irreducible representation <span>$\mathrm{V}(λ)$</span>:</p><p class="math-container">\[c(λ) = \frac{2\,(λ,\, λ + 2ρ)}{(θ, θ)}\]</p><p>where <span>$(\cdot,\cdot)$</span> is the Cartan bilinear form and <span>$θ$</span> is the highest root. The normalization ensures long roots have squared length 2. For a product type this is done on each simple factor, and the eigenvalues add up.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; casimir_eigenvalue(fundamental_weight(TypeA(2), 1))
+8//3
+
+julia&gt; casimir_eigenvalue(fundamental_weight(TypeB(3), 3))
+21//4</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1845-L1869">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.congruency_class"><a class="docstring-binding" href="#Semisimple.congruency_class"><code>Semisimple.congruency_class</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">congruency_class(λ::WeightLatticeElem) -&gt; Union{Int, Tuple{Int,Int}}</code></pre><p>Compute the congruency class of the irreducible representation <span>$\mathrm{V}(λ)$</span>. Two representations belong to the same congruency class if and only if their difference of highest weights lies in the root lattice.</p><p>The return value depends on the Lie algebra type:</p><ul><li><span>$\mathrm{A}_N$</span>: an integer in <span>$0, 1, \ldots, N$</span> (mod <span>$N+1$</span>)</li><li><span>$\mathrm{B}_N$</span>: an integer in <span>$\{0, 1\}$</span> (mod 2)</li><li><span>$\mathrm{C}_N$</span>: an integer in <span>$\{0, 1\}$</span> (mod 2)</li><li><span>$\mathrm{D}_N$</span> (<span>$N$</span> even): a tuple <span>$(a, b)$</span> with <span>$a, b \in \{0,1\}$</span> (center <span>$\mathbb{Z}/2 \times \mathbb{Z}/2$</span>)</li><li><span>$\mathrm{D}_N$</span> (<span>$N$</span> odd): an integer in <span>$\{0, 1, 2, 3\}$</span> (center <span>$\mathbb{Z}/4$</span>)</li><li><span>$\mathrm{E}_6$</span>: an integer in <span>$\{0, 1, 2\}$</span> (mod 3)</li><li><span>$\mathrm{E}_7$</span>: an integer in <span>$\{0, 1\}$</span> (mod 2)</li><li><span>$\mathrm{E}_8, \mathrm{F}_4, \mathrm{G}_2$</span>: always <span>$0$</span> (trivial center)</li></ul><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; congruency_class(fundamental_weight(TypeA(2), 1))
+1
+
+julia&gt; congruency_class(fundamental_weight(TypeD(4), 1))
+(1, 1)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1884-L1911">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.is_self_dual"><a class="docstring-binding" href="#Semisimple.is_self_dual"><code>Semisimple.is_self_dual</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">is_self_dual(λ::WeightLatticeElem) -&gt; Bool</code></pre><p>Return <code>true</code> if the irreducible representation <span>$\mathrm{V}(λ)$</span> is isomorphic to its dual <span>$\mathrm{V}(λ)^*$</span>, i.e. if <span>$λ = -w_0(λ)$</span>.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; is_self_dual(fundamental_weight(TypeA(2), 1))
+false
+
+julia&gt; is_self_dual(WeightLatticeElem(TypeA(2), [1, 1]))
+true
+
+julia&gt; is_self_dual(fundamental_weight(TypeB(3), 1))
+true</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1933-L1952">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.frobenius_schur_indicator"><a class="docstring-binding" href="#Semisimple.frobenius_schur_indicator"><code>Semisimple.frobenius_schur_indicator</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">frobenius_schur_indicator(λ::WeightLatticeElem) -&gt; Int</code></pre><p>Compute the Frobenius–Schur indicator of the irreducible representation <span>$\mathrm{V}(λ)$</span>:</p><ul><li><code>1</code> if <span>$\mathrm{V}(λ)$</span> is <strong>real</strong> (orthogonal): admits an invariant symmetric bilinear form</li><li><code>-1</code> if <span>$\mathrm{V}(λ)$</span> is <strong>pseudoreal</strong> (quaternionic/symplectic): admits an invariant skew-symmetric bilinear form</li><li><code>0</code> if <span>$\mathrm{V}(λ)$</span> is <strong>complex</strong>: not self-dual</li></ul><p>For a self-dual representation, the indicator is <span>$(-1)^{⟨δ, λ⟩}$</span> where <span>$δ = ∑_{α &gt; 0} α^∨$</span> is twice the dual Weyl vector and <span>$⟨α_i^∨, λ⟩ = λ_i$</span> is the natural pairing.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; frobenius_schur_indicator(fundamental_weight(TypeA(2), 1))
+0
+
+julia&gt; frobenius_schur_indicator(WeightLatticeElem(TypeA(2), [1, 1]))
+1
+
+julia&gt; frobenius_schur_indicator(fundamental_weight(TypeC(2), 1))
+-1</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1955-L1982">source</a></section></details></article><article><details class="docstring" open="true"><summary id="Semisimple.adjoint_representation"><a class="docstring-binding" href="#Semisimple.adjoint_representation"><code>Semisimple.adjoint_representation</code></a> — <span class="docstring-category">Function</span></summary><section><div><pre><code class="language-julia hljs">adjoint_representation(DT::DynkinType) -&gt; WeylCharacter</code></pre><p>Return the character of the adjoint representation of the Lie algebra of type <code>DT</code>. The highest weight is the highest root <code>θ</code>.</p><p>For a simple type, the adjoint is a single irreducible. For a product type <code>DT = T₁ × T₂ × ⋯</code>, the adjoint is the direct sum of the factor adjoints, each embedded in the product weight space with zeros in the other factor slots.</p><p><strong>Examples</strong></p><pre><code class="language-julia-repl hljs">julia&gt; using Semisimple
+
+julia&gt; degree(adjoint_representation(TypeA(3)))
+15
+
+julia&gt; degree(adjoint_representation(TypeE(8)))
+248
+
+julia&gt; PDT = ProductDynkinType(TypeA(2),TypeB(2));
+
+julia&gt; degree(adjoint_representation(PDT))
+18
+
+julia&gt; adjoint_representation(PDT)
+A2 × B2(1, 1, 0, 0) + A2 × B2(0, 0, 0, 2)</code></pre></div><a class="docs-sourcelink" target="_blank" href="https://github.com/HomogeneousTools/Semisimple.jl/blob/a03cf390cc57b69c634f665d687e650163c180dd/src/Characters.jl#L1990-L2018">source</a></section></details></article></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../weyl/">« Weyl groups</a><a class="docs-footer-nextpage" href="../details/">Implementation details »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 24 December 2026 05:40">Thursday 24 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
