@@ -190,6 +190,8 @@ end
     @test ω1 * 2 == 2 * ω1
     @test zero(ω1) == WeightLatticeElem(TypeA(2), [0, 0])
     @test fundamental_weights(TypeA(2)) == [fundamental_weight(TypeA(2), i) for i in 1:2]
+    @test_throws ArgumentError fundamental_weight(TypeA(2), 0)
+    @test_throws ArgumentError fundamental_weight(TypeA(2), 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
   end
 
@@ -782,6 +784,9 @@ end
     RS = root_system(W)
     s = gens(W)
     @test word(W([2, 1]; normalize=false)) == UInt8[2, 1]
+    for word_in in ([5], [1, 5], [1, 0], [300]), normalize in (true, false)
+      @test_throws ArgumentError W(word_in; normalize)
+    end
 
     # Simple reflections are involutions
     @test s[1] * s[1] == one(W)

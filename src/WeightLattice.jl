@@ -109,7 +109,11 @@ julia> fundamental_weight(TypeB(2), 2)
 ω2
 ```
 """
-fundamental_weight(dt::DynkinType, i::Integer) = _wle(dt, Int[j == i for j in 1:rank(dt)])
+function fundamental_weight(dt::DynkinType, i::Integer)
+  R = rank(dt)
+  1 <= i <= R || throw(ArgumentError("Fundamental weight index $i out of range 1:$R"))
+  return _wle(dt, Int[j == i for j in 1:R])
+end
 """
     fundamental_weights(DT::DynkinType) -> Vector{WeightLatticeElem}
 
