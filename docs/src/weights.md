@@ -154,6 +154,27 @@ julia> reflect(ω1, 2)   # unchanged because the pairing is zero
 reflect
 ```
 
+## Pairing with coroots
+
+The natural pairing ``\langle \alpha^\vee, \lambda \rangle`` of a weight with a coroot
+is an integer. The inner product ``(\alpha, \lambda)`` below is
+``(\alpha, \alpha)/2`` times this pairing, so the two differ for the long roots
+of non-simply-laced types:
+
+```jldoctest weights
+julia> RS_B2 = RootSystem(TypeB(2));
+
+julia> coroot_pairing(fundamental_weight(TypeB(2), 1), simple_coroots(RS_B2)[1])
+1
+
+julia> dot(simple_root(RS_B2, 1), fundamental_weight(TypeB(2), 1))
+2//1
+```
+
+```@docs
+coroot_pairing
+```
+
 ## Inner products
 
 Pairing of roots and weights, ``\langle \alpha^\vee, \lambda \rangle``,

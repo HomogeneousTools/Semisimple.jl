@@ -82,6 +82,7 @@ end
   @test_throws ArgumentError WeylCharacter(a) + WeylCharacter(b)
   @test_throws ArgumentError reflect(a, simple_root(RootSystem(TypeC(2)), 1))
   @test_throws ArgumentError a * gen(weyl_group(TypeC(2)), 1)
+  @test_throws ArgumentError coroot_pairing(a, simple_root(RootSystem(TypeC(2)), 1))
 
   # the coordinates are not shared with the input
   v = [1, 0]
@@ -715,6 +716,17 @@ end
   # s1(2ω1 + ω2) = (2ω1 + ω2) - 2*(α1) = (2ω1 + ω2) - 2*(2ω1 - ω2) = -2ω1 + 3ω2
   @test reflect(ω1, highest_root(RS)) == -ω2
   @test_throws ArgumentError reflect(w, RootSpaceElem(DT, [2, 0]))
+
+  # Pairing with coroots: ⟨α∨, λ⟩ = 2(α, λ)/(α, α)
+  for T in (TypeA(3), TypeB(3), TypeC(3), TypeD(4), TypeF4, TypeG2,
+    ProductDynkinType(TypeA(1), TypeB(2)))
+    RS_T = RootSystem(T)
+    λ = WeightLatticeElem(T, ntuple(i -> 2i - 3, rank(T)))
+    for (α, c) in zip(positive_roots(RS_T), positive_coroots(RS_T))
+      @test coroot_pairing(λ, c) == 2 * dot(α, λ) // dot(α, α)
+      @test coroot_pairing(α, c) == 2
+    end
+  end
 
   # Conjugation to dominant chamber
   w_neg = WeightLatticeElem(DT, [-1, 2])
