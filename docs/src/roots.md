@@ -184,8 +184,10 @@ It equals the coroot of the highest short root, and is stored at the same precom
 
 The **Coxeter number** ``h = 1 + \sum_i m_i`` is the order of a Coxeter element in the Weyl group.
 
-For the **dual root system** (Langlands dual, swapping B↔C), the corresponding invariants are the
-**dual Coxeter labels** and **dual Coxeter number** ``h^\vee``.
+The **dual Coxeter labels** ``m_i^\vee`` are the coefficients of the coroot of the highest root ``\theta``
+in the basis of simple coroots, and ``h^\vee = 1 + \sum_i m_i^\vee`` is the **dual Coxeter number**.
+They agree with the ``m_i`` and ``h`` for simply-laced types only. Note that ``h^\vee`` is not the Coxeter
+number of the Langlands dual (swapping B↔C), which has the same Weyl group and hence the same ``h``.
 
 ```jldoctest roots
 julia> c_coeff = coxeter_coefficients(TypeA(3))
