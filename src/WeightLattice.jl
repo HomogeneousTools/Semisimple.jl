@@ -78,7 +78,7 @@ function WeightLatticeElem(dt::DynkinType, v::Tuple{Vararg{Integer}})
 end
 WeightLatticeElem(dt::DynkinType) = _wle(dt, zeros(Int, rank(dt)))
 
-coefficients(w::WeightLatticeElem) = w.vec
+coefficients(w::WeightLatticeElem) = copy(w.vec)
 Base.getindex(w::WeightLatticeElem, i::Integer) = w.vec[i]
 Base.:+(a::WeightLatticeElem, b::WeightLatticeElem) =
   _wle(_same(a.type, b.type), a.vec + b.vec)

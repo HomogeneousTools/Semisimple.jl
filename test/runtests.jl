@@ -91,6 +91,24 @@ end
   @test w == fundamental_weight(TypeA(2), 1)
   @test coefficients(r) == [1, 0]
 
+  # ... nor with what the accessors return: the stored data cannot be changed
+  B2 = TypeB(2)
+  ω2, α1 = fundamental_weight(B2, 2), simple_root(RootSystem(B2), 1)
+  coefficients(ω2)[1] = 7
+  coefficients(α1)[1] = 7
+  @test ω2 == fundamental_weight(B2, 2)
+  @test simple_root(RootSystem(B2), 1) == RootSpaceElem(B2, [1, 0])
+  @test is_positive_root(α1)
+  for data in (
+    cartan_matrix, cartan_symmetrizer, cartan_bilinear_form, cartan_matrix_inverse,
+    last ∘ omega_bilinear_form_scaled,
+  )
+    expected = copy(data(B2))
+    fill!(data(B2), 0)
+    @test data(B2) == expected
+  end
+  @test reflect(ω2, 2) == WeightLatticeElem(B2, [1, -1])
+
   # wrong number of coordinates
   @test_throws ArgumentError WeightLatticeElem(TypeA(2), (1, 0, 0))
   @test_throws ArgumentError RootSpaceElem(TypeA(2), (1,))

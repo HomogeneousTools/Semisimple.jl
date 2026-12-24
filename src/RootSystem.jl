@@ -78,6 +78,8 @@ RootSpaceElem(dt::DynkinType, v::Tuple{Vararg{Integer}}) =
 Return the coordinate vector of a root space element (in the simple root basis)
 or of a weight lattice element (in the fundamental weight basis).
 
+The result is a new vector. To read one coordinate of a weight, `w[i]` avoids the copy.
+
 # Examples
 ```jldoctest
 julia> using Semisimple
@@ -86,7 +88,7 @@ julia> coefficients(RootSpaceElem(TypeA(2), [1, 1])) == [1, 1]
 true
 ```
 """
-coefficients(r::RootSpaceElem) = r.vec
+coefficients(r::RootSpaceElem) = copy(r.vec)
 Base.:+(a::RootSpaceElem, b::RootSpaceElem) = _rse(_same(a.type, b.type), a.vec + b.vec)
 Base.:-(a::RootSpaceElem, b::RootSpaceElem) = _rse(_same(a.type, b.type), a.vec - b.vec)
 Base.:-(a::RootSpaceElem) = _rse(a.type, -a.vec)

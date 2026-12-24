@@ -126,12 +126,9 @@ Dynkin type persists until cleared or session end.
 
 This design is safe because:
 - No function of the package modifies a weight, a root or the data of a Dynkin type
+- [`coefficients`](@ref), [`cartan_matrix`](@ref) and the other accessors return copies, so
+  a caller cannot modify this data either
 - All cached functions are pure — re-computing an evicted entry always gives the same result
-
-!!! warning "Do not modify returned arrays"
-    [`coefficients`](@ref), [`cartan_matrix`](@ref) and the other accessors return
-    the stored array, not a copy. Modifying it changes the weight, the Dynkin type
-    or a cached result for the rest of the session.
 
 ## Precompilation
 

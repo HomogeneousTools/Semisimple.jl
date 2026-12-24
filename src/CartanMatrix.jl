@@ -1,4 +1,5 @@
 # Cartan matrices, computed once per Dynkin type and stored in the DynkinType.
+# The accessors return copies, so that a caller cannot change the stored data.
 
 export cartan_matrix, cartan_symmetrizer, cartan_bilinear_form, cartan_matrix_inverse
 export omega_bilinear_form_scaled, cartan_determinant
@@ -132,7 +133,6 @@ end
 
 Return the Cartan matrix ``(\\langle α_i^\\vee, α_j \\rangle)_{i,j}`` of `DT`, with the
 simple roots in Bourbaki order. It is block-diagonal for a product of simple types.
-This is the matrix stored in `DT`, which must not be modified.
 
 # Examples
 ```jldoctest
@@ -145,7 +145,7 @@ julia> cartan_matrix(TypeG2) == [2 -3; -1 2]
 true
 ```
 """
-cartan_matrix(dt::DynkinType) = dt.cartan
+cartan_matrix(dt::DynkinType) = copy(dt.cartan)
 
 """
     cartan_symmetrizer(DT::DynkinType) -> Vector{Int}
@@ -164,7 +164,7 @@ julia> cartan_symmetrizer(TypeG2) == [1, 3]
 true
 ```
 """
-cartan_symmetrizer(dt::DynkinType) = dt.symmetrizer
+cartan_symmetrizer(dt::DynkinType) = copy(dt.symmetrizer)
 """
     cartan_bilinear_form(DT::DynkinType) -> Matrix{Int}
 
@@ -181,7 +181,7 @@ julia> cartan_bilinear_form(TypeB(2))
  -2   2
 ```
 """
-cartan_bilinear_form(dt::DynkinType) = dt.bilinear
+cartan_bilinear_form(dt::DynkinType) = copy(dt.bilinear)
 """
     cartan_matrix_inverse(DT::DynkinType) -> Matrix{Rational{Int}}
 
@@ -197,7 +197,7 @@ julia> cartan_matrix_inverse(TypeA(2))
  1//3  2//3
 ```
 """
-cartan_matrix_inverse(dt::DynkinType) = dt.cartan_inv
+cartan_matrix_inverse(dt::DynkinType) = copy(dt.cartan_inv)
 """
     omega_bilinear_form_scaled(DT::DynkinType) -> Tuple{Int, Matrix{Int}}
 
@@ -215,7 +215,7 @@ julia> first(omega_bilinear_form_scaled(TypeA(2)))
 3
 ```
 """
-omega_bilinear_form_scaled(dt::DynkinType) = (dt.omega_scale, dt.omega_form)
+omega_bilinear_form_scaled(dt::DynkinType) = (dt.omega_scale, copy(dt.omega_form))
 
 _cartan_det((c, n)::Factor) =
   if c == 'A'

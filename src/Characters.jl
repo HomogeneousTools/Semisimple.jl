@@ -2020,7 +2020,7 @@ function adjoint_representation(dt::DynkinType)
   result = WeylCharacter(dt)
   offset = 0
   for T in simple_factors(dt)
-    θ = coefficients(WeightLatticeElem(highest_root(RootSystem(T))))
+    θ = WeightLatticeElem(highest_root(RootSystem(T))).vec
     full = zeros(Int, dt.rank)
     full[(offset + 1):(offset + T.rank)] = θ
     add!(result, WeylCharacter(WeightLatticeElem(dt, full)))
