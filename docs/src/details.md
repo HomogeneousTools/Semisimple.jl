@@ -191,11 +191,11 @@ are computed on first use.
 
 | Operation | Memory Footprint | Notes |
 |-----------|-----------------|-------|
-| `RootSystem(TypeE(8))` | ~15 KB | Stored in the Dynkin type |
+| `RootSystem(TypeE(8))` | ~35 KB | Stored in the Dynkin type |
 | `WeightLatticeElem` | ~40 + 8R bytes | R = rank; stored as `Vector{Int}` |
 | `WeylGroupElem` | ~40 + L bytes | Word stored as `Vector{UInt8}`; L = word length |
-| `WeylCharacter` | ~24 + 40N bytes | N = number of terms in the character |
-| Freudenthal cache (E₈ adjoint) | ~40 KB | 3,875 weight multiplicities |
+| `WeylCharacter` | 25 bytes per slot, and a weight per term | A `Dict` with at least 16 slots, at most two thirds of them filled |
+| `freudenthal_formula` (E₈ adjoint) | ~45 KB | 241 weights; only the 2 dominant ones are cached |
 
 For large-scale computations (e.g., thousands of E₈ tensor products), the
 character-related LRU caches will automatically evict old entries once their
@@ -206,19 +206,22 @@ budget, or [`clear_caches!`](@ref) to free memory immediately.
 
 | Operation | Time Complexity | Notes |
 |-----------|----------------|-------|
-| `degree(λ)` | O(N²) | N = number of positive roots |
-| `freudenthal_formula(λ)` | O(M·N) | M = |{μ : μ ≤ λ}| dominant weights |
-| `tensor_product(λ, μ)` (BK) | O(M·W·d) | W = Weyl group order, d = dim V(smaller weight) |
-| `tensor_product(λ, μ)` (LR, Type A) | O(n³) | n = max(|λ|, |μ|); much faster than BK |
-| `symmetric_power(λ, k)` | O(k²·T) | T = cost of one tensor product |
-| `weyl_orbit(λ)` | O(W·R·R) | W = orbit size ≤ Weyl order, R = rank |
+| `degree(λ)` | O(N·R) | N = number of positive roots, R = rank |
+| `dominant_character(λ)` | O(M·N·ℓ) foldings | M = number of dominant weights, ℓ = length of the root strings |
+| `freudenthal_formula(λ)` | O(n·R) | n = number of weights, after `dominant_character(λ)` |
+| `tensor_product(λ, μ)` (BK) | O(n) foldings | n = number of weights of the smaller representation |
+| `tensor_product(λ, μ)` (LR, Type A) | output-dependent | at least the number of irreducible summands, with multiplicity |
+| `symmetric_power(λ, k)` | O(k²·T) | T = cost of one product ``ψ^r(\mathrm{V}) \otimes \mathrm{Sym}^j(\mathrm{V})`` |
+| `weyl_orbit(λ)` | O(W·R) | W = orbit size ≤ Weyl order |
+
+A *folding* moves a weight to the dominant chamber, with at most N reflections of cost O(R).
 
 For reproducible performance measurements, see the benchmark scripts in
 `benchmark/`.
 
 ## Type stability
 
-Semisimple.jl is designed for **complete type stability**:
+Semisimple.jl is designed for **type stability**:
 
 ```julia
 using Semisimple
@@ -249,8 +252,10 @@ All computations use **exact integer arithmetic** — there are no floating-poin
 - Inner products use scaled integer forms to avoid division
 
 This means:
-- **No numerical stability concerns** — safe for arbitrarily large representations
-- **No overflow** — dimensions and weight multiplicities are `BigInt` throughout
+- **No rounding** — there are no numerical stability concerns
+- **No size limit on dimensions and weight multiplicities** — they are `BigInt`
+  throughout; the coordinates of weights and the irreducible multiplicities in a
+  `WeylCharacter` do have to fit in an `Int`
 
 Example: the irreducible representation of E₈ with highest weight ρ has
 dimension ``2^{120}``, far beyond `typemax(Int64) ≈ 9.2 × 10^{18}`:
@@ -319,7 +324,7 @@ Semisimple.jl follows these design principles:
 
 ### Weyl orbit traversal
 
-Weyl orbits are computed by the internal module `Weylloop.jl`, which
+Weyl orbits are computed by the code in `src/Weylloop.jl`, which
 implements LiE-style systematic orbit traversal.  Rather than a hash-set BFS
 that scales with orbit size, it converts weight coordinates to the **ε-basis**
 where classical Weyl subgroups act as permutations (type A) or

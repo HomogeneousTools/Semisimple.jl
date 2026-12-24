@@ -118,8 +118,8 @@ end
     cache_info() -> NamedTuple
 
 Return a snapshot of the current cache occupancy.  Each entry is a
-`NamedTuple` with fields `length` (number of entries) and `maxsize`
-(capacity in bytes).
+`NamedTuple` with a field `length` (number of entries); for the bounded LRU
+caches there is also `maxsize` (capacity in bytes).
 
 # Examples
 ```jldoctest
