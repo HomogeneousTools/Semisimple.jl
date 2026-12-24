@@ -145,7 +145,7 @@ Base.hash(a::DynkinType, h::UInt) = hash(a.h, h)
 Base.broadcastable(dt::DynkinType) = Ref(dt)
 Base.show(io::IO, dt::DynkinType) = print(io, dt.name)
 # Shared data: never charge it to a cache entry that merely points at it.
-(ss::Base.SummarySize)(::DynkinType) = 0
+(ss::Base.SummarySize)(::DynkinType) = 0  # COV_EXCL_LINE: nothing to count in a constant
 
 @inline _same(a::DynkinType, b::DynkinType) = a == b ? a : _mismatch(a, b)
 @noinline _mismatch(a, b) = throw(ArgumentError("Dynkin types $a and $b differ"))

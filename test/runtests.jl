@@ -95,6 +95,18 @@ end
   @test_throws ArgumentError WeightLatticeElem(TypeA(2), (1, 0, 0))
   @test_throws ArgumentError RootSpaceElem(TypeA(2), (1,))
   @test_throws ArgumentError character_from_weights(TypeA(2), Dict([1, 0, 0] => 1))
+
+  # a Dynkin type broadcasts as a scalar
+  @test fundamental_weight.(TypeA(2), 1:2) == fundamental_weights(TypeA(2))
+  # its data is shared, so it is not charged to a weight that points at it
+  @test Base.summarysize(fundamental_weight(TypeE(8), 1)) < 200
+end
+
+@testset "Precompile workload" begin
+  # it runs for three types while precompiling, and has to work for any other
+  for DT in (TypeG2, TypeD(4), ProductDynkinType(TypeB(2), TypeA(1)))
+    @test Semisimple._workload(DT) === nothing
+  end
 end
 
 @testset "Inner products of roots" begin
@@ -136,6 +148,9 @@ end
     @test cache_info().exterior_power.maxsize == 8000
     Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
     @test cache_info().tensor.maxsize > 2000
+    # the size a cache is created with when the package is loaded
+    @test Semisimple._lru(0.5, Int, Int).maxsize ==
+      Semisimple._cache_maxsize(Semisimple._default_cache_budget(), 0.5)
   end
 
   @testset "Dynkin type accessors" begin
@@ -153,6 +168,8 @@ end
     @test component_ranks(PT) == (2, 3)
     @test component_offsets(PT) == (0, 2)
     @test sprint(show, MIME"text/plain"(), diag) == "○───○\n1   2"
+    @test sprint(show, diag) == "○───○\n1   2"
+    @test diag == dynkin_diagram(dt)
     @test diag == "○───○\n1   2"
     @test "○───○\n1   2" == diag
     @test hash(diag, UInt(0)) == hash("○───○\n1   2", UInt(0))
@@ -173,6 +190,7 @@ end
     @test α1 - α2 == RootSpaceElem(TypeA(2), [1, -1])
     @test α1 * 2 == RootSpaceElem(TypeA(2), [2, 0])
     @test hash(α1, UInt(0)) == hash(simple_root(RS, 1), UInt(0))
+    @test isequal(α1, simple_root(RS, 1))
     @test iszero(zero(α1))
     @test positive_roots(RS) == [positive_root(RS, i) for i in 1:3]
     @test negative_root(RS, 1) == -α1
@@ -229,6 +247,9 @@ end
     W = WeylCharacter(ω2)
     mixed = WeylCharacter(2 * ω1) + 2 * W
     signed = WeylCharacter(2 * ω1) - 2 * W
+
+    @test Set(keys(mixed)) == Set([2 * ω1, ω2])
+    @test sort!(collect(values(mixed))) == [1, 2]
 
     @test WeylCharacter(TypeA(2), [1, 0]) == V
     @test isone(WeylCharacter(z))
@@ -310,6 +331,9 @@ end
     @test sprint(show, e) == "id"
     @test sprint(show, x) == "s1 * s2"
     @test hash(x, UInt(0)) == hash(W([1, 2]; normalize=false), UInt(0))
+    @test hash(weyl_group(TypeA(2))) == hash(W)
+    y = copy(x)
+    @test y == x && word(y) !== word(x)
     @test isone(e)
     @test x^0 == e
     @test x^2 == x * x
@@ -414,6 +438,14 @@ end
   for DT in [TypeA(3), TypeB(3), TypeC(3), TypeD(4), TypeE(6), TypeF4, TypeG2]
     B = cartan_bilinear_form(DT)
     @test B == B'
+  end
+
+  # The same form on weights is C⁻ᵀ B C⁻¹, scaled by the least S that makes it integral
+  for DT in [TypeA(3), TypeB(3), TypeD(4), TypeG2, ProductDynkinType(TypeA(2), TypeG2)]
+    S, Bω = omega_bilinear_form_scaled(DT)
+    Cinv = cartan_matrix_inverse(DT)
+    @test Bω == S * Cinv' * cartan_bilinear_form(DT) * Cinv
+    @test gcd(S, gcd(Bω)) == 1
   end
 
   # Product type: block-diagonal
@@ -527,6 +559,9 @@ end
 
   c_G2 = coxeter_coefficients(TypeG2)
   @test c_G2 == [3, 2]  # G2 Coxeter coefficients
+
+  @test coxeter_coefficients(TypeF4) == [2, 3, 4, 2]
+  @test coxeter_coefficients(TypeF4) == coefficients(highest_root(RootSystem(TypeF4)))
 
   # Product types use the same storage as simple types
   c_prod = coxeter_coefficients(ProductDynkinType(TypeA(2), TypeB(3)))
@@ -3141,5 +3176,12 @@ end
     # G2 either way round; the ordering always names the short-root vertex first
     @test Semisimple._classify_cartan_matrix([2 -3; -1 2]) == ([('G', 2)], [1, 2])
     @test Semisimple._classify_cartan_matrix([2 -1; -3 2]) == ([('G', 2)], [2, 1])
+    # not of finite type: a quadruple bond, and a vertex with arms of lengths 1, 3 and 3
+    @test_throws ErrorException Semisimple._classify_cartan_matrix([2 -4; -1 2])
+    star = [2 * (i == j) for i in 1:8, j in 1:8]
+    for (a, b) in [(1, 2), (1, 3), (3, 4), (4, 5), (1, 6), (6, 7), (7, 8)]
+      star[a, b] = star[b, a] = -1
+    end
+    @test_throws ErrorException Semisimple._classify_cartan_matrix(star)
   end
 end
