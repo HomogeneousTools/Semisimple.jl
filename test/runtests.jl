@@ -122,6 +122,14 @@ end
     @test info.tensor.maxsize == 2000
     @test info.symmetric_power.maxsize == 3000
     @test info.exterior_power.maxsize == 4000
+
+    # Unspecified settings keep their values, and any real number is a fraction
+    @test configure_caches!(; tensor_frac=1) === nothing
+    @test cache_info().tensor.maxsize == 10_000
+    @test cache_info().dominant_character.maxsize == 1000
+    @test configure_caches!(; budget=20_000) === nothing
+    @test cache_info().tensor.maxsize == 20_000
+    @test cache_info().exterior_power.maxsize == 8000
     Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
     @test cache_info().tensor.maxsize > 2000
   end
