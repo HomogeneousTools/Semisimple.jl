@@ -985,7 +985,9 @@ function tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem)
   key = (dt, a.vec, b.vec)
   cached = get(_tensor_cache, key, nothing)
   cached === nothing || return copy(cached)
-  result = if isfam(dt, 'A')
+  result = if !is_simple(dt)
+    _tensor_product_factorwise(λ, μ)
+  elseif isfam(dt, 'A')
     lr_tensor_product(λ, μ)
   elseif degree(λ) <= degree(μ)
     _brauer_klimyk_dominant(_dominant_character(λ), μ)
@@ -993,6 +995,27 @@ function tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem)
     _brauer_klimyk_dominant(_dominant_character(μ), λ)
   end
   _tensor_cache[key] = copy(result)
+  return result
+end
+
+# An irreducible representation of a product is an external tensor product, so
+# its tensor products are determined by those for the factors.
+function _tensor_product_factorwise(λ::WeightLatticeElem, μ::WeightLatticeElem)
+  dt = λ.type
+  terms = [Int[] => 1]
+  offset = 0
+  for factor in simple_factors(dt)
+    range = (offset + 1):(offset + rank(factor))
+    V = tensor_product(_wle(factor, λ.vec[range]), _wle(factor, μ.vec[range]))
+    terms = [
+      vcat(ν, κ.vec) => Base.checked_mul(m, n) for (ν, m) in terms for (κ, n) in V.terms
+    ]
+    offset = last(range)
+  end
+  result = WeylCharacter(dt)
+  for (ν, m) in terms
+    result.terms[_wle(dt, ν)] = m
+  end
   return result
 end
 
