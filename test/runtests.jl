@@ -892,6 +892,12 @@ end
     @test !bruhat_leq(s2, s1)
     @test !bruhat_leq(w0, s1)
 
+    # Elements made before and after clearing the caches still work together
+    clear_caches!()
+    t1 = gen(weyl_group(TypeA(2)), 1)
+    @test isone(s1 * t1)
+    @test bruhat_leq(s2, t1 * s2)
+
     # Reflexive and transitive sanity checks
     elems = [e, s1, s2, s1 * s2, s2 * s1, w0]
     for x in elems
