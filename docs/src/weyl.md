@@ -209,7 +209,7 @@ julia> _borel_weil_bott(WeightLatticeElem(TypeA(3), [-3, 2, 1]))
 (1, ω1 + ω3)
 ```
 
-Singular weights give zero cohomology, and `_borel_weil_bott` returns `nothing`:
+If ``\lambda + \rho`` is singular there is no cohomology, and `_borel_weil_bott` returns `nothing`:
 
 ```jldoctest weyl
 julia> _borel_weil_bott(-weyl_vector(TypeA(3))) === nothing
@@ -228,13 +228,17 @@ Semisimple._borel_weil_bott
 
 ### Singular weights
 
-A weight ``\lambda`` is **singular** when ``\langle \lambda + \rho, \alpha^\vee \rangle = 0``
-for some positive root ``\alpha``. Singular weights give zero cohomology:
+A weight ``\lambda`` is **singular** when ``\langle \lambda, \alpha^\vee \rangle = 0``
+for some positive root ``\alpha``. There is no shift by ``\rho`` in this definition, so the
+cohomology of ``\mathcal{L}_\lambda`` vanishes when ``\lambda + \rho`` is singular:
 
 ```jldoctest weyl
-julia> λ = WeightLatticeElem(TypeA(2), [-1, 0]);
+julia> λ = WeightLatticeElem(TypeA(2), [-1, 2]);
 
-julia> is_singular(λ)
+julia> is_singular(λ), is_singular(λ + weyl_vector(TypeA(2)))
+(false, true)
+
+julia> _borel_weil_bott(λ) === nothing
 true
 ```
 
@@ -282,7 +286,7 @@ whose right descent sets are disjoint from ``I``.
 ```jldoctest weyl
 julia> reps = right_coset_reps(W, [1]);  # W/⟨s1⟩ for A3
 
-julia> length(reps)   # |A3|/|A1×A1 ... actually just |W|/|W_{1}| = 24/2 = 12
+julia> length(reps)   # |W| / |W_I| = 24 / 2
 12
 
 julia> all(w -> !(1 in right_descent_set(w)), reps)
