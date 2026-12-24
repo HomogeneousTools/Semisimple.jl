@@ -503,7 +503,12 @@ function dominant_character(λ::WeightLatticeElem)
   key = (λ.type, λ.vec)
   cached = get(_dominant_character_cache, key, nothing)
   cached === nothing || return cached
-  result = _dominant_character_kernel(λ.vec, λ.type)
+  # All terms of the Freudenthal sum Σ are nonnegative and
+  # 2SΣ = m(μ)·S(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·S|λ+ρ|², so when that bound fits in
+  # an Int, so does every intermediate of the recursion.
+  bound = degree(λ) * _quadratic(λ.type.omega_form, λ.vec, length(λ.vec))
+  T = bound <= typemax(Int) ? Int : BigInt
+  result = _dominant_character_kernel(T, λ.vec, λ.type)
   _dominant_character_cache[key] = result
   return result
 end
@@ -516,7 +521,9 @@ end
   s
 end
 
-function _dominant_character_kernel(λ_vec::Vector{Int}, dt::DynkinType)
+function _dominant_character_kernel(
+  ::Type{T}, λ_vec::Vector{Int}, dt::DynkinType
+) where {T<:Integer}
   R = length(λ_vec)
   C, S, B_omega_S = dt.cartan, dt.omega_scale, dt.omega_form
   refl = _rootdata(dt).refl
@@ -530,8 +537,10 @@ function _dominant_character_kernel(λ_vec::Vector{Int}, dt::DynkinType)
   for i in 1:n_dom
     dom_index[dom_weights[i]] = i
   end
-  dom_mults = [BigInt(0) for _ in 1:n_dom]
-  dom_mults[1] = BigInt(1)
+  # The caller picks T: the inner sum Σ and the resulting multiplicities can
+  # exceed typemax(Int64) for large representations (e.g. V(ρ) of E₈).
+  dom_mults = zeros(T, n_dom)
+  dom_mults[1] = one(T)
 
   n_pos = length(α_w)
   first_term_S = _quadratic(B_omega_S, λ_vec, R)
@@ -540,7 +549,7 @@ function _dominant_character_kernel(λ_vec::Vector{Int}, dt::DynkinType)
 
   for idx in 2:n_dom
     μ_vec = dom_weights[idx]
-    Σ = BigInt(0)
+    Σ = zero(T)
 
     # merge W_μ-equivalent roots
     fill!(root_mults, 1)

@@ -1528,6 +1528,19 @@ end
     @test sum(values(freudenthal_formula(fundamental_weight(TypeF4, 4)))) == 26
   end
 
+  @testset "Freudenthal beyond Int" begin
+    # dim V(ρ) = 2^63 for E₇, so the recursion has to run in BigInt
+    DT = TypeE(7)
+    ρ = weyl_vector(DT)
+    @test degree(ρ) == big(2)^63
+    orbit_size(ν) = begin
+      zeros_ν = findall(iszero, ν)
+      isempty(zeros_ν) && return weyl_order(DT)
+      weyl_order(DT) ÷ weyl_order(sub_dynkin_type(DT, zeros_ν))
+    end
+    @test sum(m * orbit_size(ν) for (ν, m) in dominant_character(ρ)) == big(2)^63
+  end
+
   # ─── Tensor products ─────────────────────────────────────────────
   @testset "Tensor products" begin
     # A2: V(ω1) ⊗ V(ω1) = V(2ω1) + V(ω2)
