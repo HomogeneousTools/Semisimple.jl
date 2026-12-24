@@ -3,7 +3,7 @@ using Semisimple
 using Aqua
 import Semisimple: _borel_weil_bott  # no longer publicly exported; tested here via explicit import
 using StaticArrays
-using LinearAlgebra: det
+using LinearAlgebra: LinearAlgebra, det
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Dynkin types
@@ -19,6 +19,7 @@ using LinearAlgebra: det
   @test rank(TypeE(8)) == 8
   @test rank(TypeF4) == 4
   @test rank(TypeG2) == 2
+  @test rank === LinearAlgebra.rank  # so that using both packages is not ambiguous
   @test TypeB(3) === TypeB(3)
   @test TypeC(3) === TypeC(3)
   @test TypeD(4) === TypeD(4)
