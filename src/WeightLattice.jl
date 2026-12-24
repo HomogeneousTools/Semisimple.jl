@@ -458,9 +458,13 @@ julia> dot(fundamental_weight(TypeA(2), 1), fundamental_weight(TypeA(2), 1))
 """
 function dot(w1::WeightLatticeElem, w2::WeightLatticeElem)
   dt = _same(w1.type, w2.type)
+  B = dt.omega_form
   s = 0
   @inbounds for j in 1:length(w2.vec), i in 1:length(w1.vec)
-    s += w1.vec[i] * dt.omega_form[i, j] * w2.vec[j]
+    # Checked, as rational arithmetic without the scaling would be
+    s = Base.checked_add(
+      s, Base.checked_mul(Base.checked_mul(w1.vec[i], B[i, j]), w2.vec[j])
+    )
   end
   s // dt.omega_scale
 end

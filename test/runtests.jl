@@ -206,6 +206,18 @@ end
     @test_throws ArgumentError fundamental_weight(TypeA(2), 0)
     @test_throws ArgumentError fundamental_weight(TypeA(2), 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
+    for DT in (
+      TypeA(4), TypeB(3), TypeC(4), TypeD(5), TypeE(7), TypeF4, TypeG2, TypeB(17),
+      ProductDynkinType(TypeA(2), TypeG2),
+    )
+      R = rank(DT)
+      v = WeightLatticeElem(DT, [(-1)^i * i for i in 1:R])
+      w = WeightLatticeElem(DT, [i % 3 - 1 for i in 1:R])
+      Cinv = cartan_matrix_inverse(DT)
+      @test dot(v, w) == (Cinv * v.vec)' * cartan_bilinear_form(DT) * (Cinv * w.vec)
+      @test dot(v, w) isa Rational{Int}
+    end
+    @test_throws OverflowError dot(typemax(Int) ÷ 2 * ω1, 3 * ω1)
   end
 
   @testset "Character convenience methods" begin
