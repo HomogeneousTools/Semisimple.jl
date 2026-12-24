@@ -1982,8 +1982,8 @@ julia> frobenius_schur_indicator(fundamental_weight(TypeC(2), 1))
 """
 function frobenius_schur_indicator(λ::WeightLatticeElem)
   is_self_dual(λ) || return 0
-  RS = RootSystem(λ.type)
-  s = sum(cr[i] * λ.vec[i] for cr in RS.positive_coroots_list, i in 1:length(λ.vec))
+  # Compute ⟨δ, λ⟩ where δ = Σ_{α>0} α∨
+  s = sum(c -> coroot_pairing(λ, c), positive_coroots(RootSystem(λ.type)))
   return iseven(s) ? 1 : -1
 end
 
