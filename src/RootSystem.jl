@@ -304,7 +304,7 @@ julia> simple_root(RootSystem(TypeA(2)), 1)
 ```
 """
 function simple_root(RS::RootSystem, i::Integer)
-  1 <= i <= rank(RS.type) || throw(BoundsError("simple root index $i out of range"))
+  1 <= i <= rank(RS.type) || throw(BoundsError(RS, i))
   _rse(RS.type, RS.positive_roots_list[i])
 end
 """
@@ -412,7 +412,7 @@ function root(RS::RootSystem, i::Integer)
   np = n_positive_roots(RS)
   1 <= i <= np && return positive_root(RS, i)
   np < i <= 2 * np && return negative_root(RS, i - np)
-  throw(BoundsError("root index $i out of range"))
+  throw(BoundsError(RS, i))
 end
 """
     simple_coroots(RS::RootSystem) -> Vector{RootSpaceElem}
