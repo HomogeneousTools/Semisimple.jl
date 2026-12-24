@@ -90,6 +90,8 @@ WeylCharacter(dt::DynkinType) = _wch(dt, Dict{WeightLatticeElem,Int}())
   sizeof(V.terms.slots) + sizeof(V.terms.keys) + sizeof(V.terms.vals) +
   length(V.terms) * (40 + 8 * V.type.rank)
 
+Base.copy(V::WeylCharacter) = _wch(V.type, copy(V.terms))
+
 Base.iszero(V::WeylCharacter) = isempty(V.terms)
 Base.isone(V::WeylCharacter) =
   length(V.terms) == 1 && iszero(first(keys(V.terms))) && first(values(V.terms)) == 1
@@ -323,6 +325,7 @@ true
 function Base.:^(V::WeylCharacter, n::Integer)
   n < 0 && throw(ArgumentError("WeylCharacter power requires n ≥ 0"))
   n == 0 && return _unit_char(V.type)
+  n == 1 && return copy(V)
   result = V
   for _ in 2:n
     result = V * result
@@ -408,7 +411,7 @@ julia> sum(values(mults))  # dim = 8
 ```
 """
 freudenthal_formula(λ::WeightLatticeElem) =
-  _expand_dominant_orbits(λ.type, dominant_character(λ), 1)
+  _expand_dominant_orbits(λ.type, _dominant_character(λ), 1)
 
 """
     _expand_dominant_orbits(DT::DynkinType, dom_mults, k) -> Dict{Vector{Int}, BigInt}
@@ -498,7 +501,11 @@ julia> dc_adj[[0, 0]]   # zero weight multiplicity in adjoint
 2
 ```
 """
-function dominant_character(λ::WeightLatticeElem)
+dominant_character(λ::WeightLatticeElem) =
+  Dict{Vector{Int},BigInt}(copy(μ) => m for (μ, m) in _dominant_character(λ))
+
+# The cached dictionary itself, which must not be mutated, and neither must its keys.
+function _dominant_character(λ::WeightLatticeElem)
   is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
   key = (λ.type, λ.vec)
   cached = get(_dominant_character_cache, key, nothing)
@@ -653,7 +660,7 @@ julia> weight_multiplicity(ω1 + ω2, zero(ω1))   # zero weight of adjoint
 """
 function weight_multiplicity(λ::WeightLatticeElem, μ::WeightLatticeElem)
   _same(λ.type, μ.type)
-  return get(dominant_character(λ), conjugate_dominant_weight(μ).vec, BigInt(0))
+  return get(_dominant_character(λ), conjugate_dominant_weight(μ).vec, BigInt(0))
 end
 
 # ─── Brauer–Klimyk ───────────────────────────────────────────────────────────
@@ -1042,6 +1049,10 @@ const _dominant_character_cache = _lru(
 const _symmetric_power_cache = _lru(_DEFAULT_SYM_POWER_FRAC, _PowerKey, WeylCharacter)
 const _exterior_power_cache = _lru(_DEFAULT_EXT_POWER_FRAC, _PowerKey, WeylCharacter)
 
+# Characters are mutable (`add!`, `addmul!`), so the caches store and return copies:
+# a caller must not be able to change a cached result.  For the same reason a
+# character used as a key is copied first.
+
 """
     tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem) -> WeylCharacter
 
@@ -1070,15 +1081,15 @@ function tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem)
   a, b = λ.vec <= μ.vec ? (λ, μ) : (μ, λ)
   key = (dt, a.vec, b.vec)
   cached = get(_tensor_cache, key, nothing)
-  cached === nothing || return cached
+  cached === nothing || return copy(cached)
   result = if isfam(dt, 'A')
     lr_tensor_product(λ, μ)
   elseif degree(λ) <= degree(μ)
-    _brauer_klimyk_dominant(dominant_character(λ), μ)
+    _brauer_klimyk_dominant(_dominant_character(λ), μ)
   else
-    _brauer_klimyk_dominant(dominant_character(μ), λ)
+    _brauer_klimyk_dominant(_dominant_character(μ), λ)
   end
-  _tensor_cache[key] = result
+  _tensor_cache[key] = copy(result)
   return result
 end
 
@@ -1153,7 +1164,7 @@ julia> length(m), m[[2, 0]]
 function adams_operator(λ::WeightLatticeElem, k::Integer)
   k >= 1 ||
     throw(ArgumentError("Adams operator index must be a positive integer, got k=$k"))
-  return _expand_dominant_orbits(λ.type, dominant_character(λ), k)
+  return _expand_dominant_orbits(λ.type, _dominant_character(λ), k)
 end
 
 # ─── Symmetric and exterior powers: Newton–Girard ────────────────────────────
@@ -1173,21 +1184,21 @@ for (f, cache, sgn) in (
       $(ext ? :(k > degree(λ) && return WeylCharacter(λ.type)) : nothing)
       key = (λ.type, λ.vec, Int(k))
       cached = get($cache, key, nothing)
-      cached === nothing || return cached
-      result = $newton(λ, dominant_character(λ), k)
-      $cache[key] = result
+      cached === nothing || return copy(cached)
+      result = $newton(λ, _dominant_character(λ), k)
+      $cache[key] = copy(result)
       return result
     end
     function $f(V::WeylCharacter, k::Integer)
       k < 0 && return WeylCharacter(V.type)
       k == 0 && return _unit_char(V.type)
-      k == 1 && return V
+      k == 1 && return copy(V)
       is_irreducible(V) && return $f(highest_weight(V), k)
       key = (V.type, V, Int(k))
       cached = get($cache, key, nothing)
-      cached === nothing || return cached
+      cached === nothing || return copy(cached)
       result = $newton(V, _base_dominant(V), k)
-      $cache[key] = result
+      $cache[(V.type, copy(V), Int(k))] = copy(result)
       return result
     end
     function $newton(x, dom_mults::Dict{Vector{Int},BigInt}, k::Integer)
@@ -1339,7 +1350,7 @@ exterior_power(V::WeylCharacter, k::Integer)
 
 function _base_dominant(V::WeylCharacter)
   base = Dict{Vector{Int},BigInt}()
-  for (λ, m_λ) in V.terms, (μ, m_μ) in dominant_character(λ)
+  for (λ, m_λ) in V.terms, (μ, m_μ) in _dominant_character(λ)
     base[μ] = get(base, μ, BigInt(0)) + m_λ * m_μ
   end
   return base
@@ -1664,7 +1675,7 @@ function plethysm(λ::Vector{<:Integer}, μ::WeightLatticeElem)
   n = sum(λ)
   n == 0 && return _unit_char(μ.type)
   n == 1 && return WeylCharacter(μ)
-  dom_mults = dominant_character(μ)
+  dom_mults = _dominant_character(μ)
   adams = [Dict(i * ν => m for (ν, m) in dom_mults) for i in 1:n]
   big_result = Dict{WeightLatticeElem,BigInt}()
   for κ in _partitions(n)
@@ -1721,7 +1732,7 @@ function _tensor_characters(V::WeylCharacter, W::WeylCharacter)
   for (λ, m_λ) in V.terms, (μ, m_μ) in W.terms
     addmul!(
       result,
-      _brauer_klimyk_dominant(dominant_character(λ), μ),
+      _brauer_klimyk_dominant(_dominant_character(λ), μ),
       Base.checked_mul(m_λ, m_μ),
     )
   end

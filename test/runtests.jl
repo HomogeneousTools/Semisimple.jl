@@ -122,6 +122,8 @@ end
     @test info.tensor.maxsize == 2000
     @test info.symmetric_power.maxsize == 3000
     @test info.exterior_power.maxsize == 4000
+    Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
+    @test cache_info().tensor.maxsize > 2000
   end
 
   @testset "Dynkin type accessors" begin
@@ -213,6 +215,51 @@ end
     @test V^1 == V
     @test V^2 == tensor_product(ω1, ω1)
     @test weight_multiplicity(ω1 + ω2, z) == 2
+  end
+
+  @testset "Mutating a result leaves the caches alone" begin
+    for DT in (TypeA(3), TypeB(3))
+      λ = fundamental_weight(DT, 1)
+      V = WeylCharacter(λ)
+      W = V + WeylCharacter(zero(λ))
+      for f in (
+        () -> tensor_product(λ, λ), () -> Sym(2, λ), () -> ⋀(2, λ), () -> Sym(2, W),
+        () -> ⋀(2, W),
+      )
+        clear_caches!()
+        expected = copy(f())  # computed
+        add!(f(), V)          # cached
+        @test f() == expected
+        clear_caches!()
+        add!(f(), V)
+        @test f() == expected
+      end
+
+      expected = dominant_character(λ)
+      empty!(dominant_character(λ))
+      @test dominant_character(λ) == expected
+      first(keys(dominant_character(λ)))[1] += 1  # the keys are copies as well
+      @test dominant_character(λ) == expected
+
+      w0 = longest_element(weyl_group(DT))
+      len = length(w0)
+      empty!(word(w0))
+      @test length(longest_element(weyl_group(DT))) == len
+
+      for U in (V^1, Sym(1, V), ⋀(1, V))
+        add!(U, V)
+        @test V == WeylCharacter(λ)
+      end
+
+      # A character used as a cache key must not change afterwards either
+      clear_caches!()
+      U = copy(W)
+      Sym(2, U)
+      ⋀(2, U)
+      add!(U, V)
+      @test haskey(Semisimple._symmetric_power_cache, (DT, W, 2))
+      @test haskey(Semisimple._exterior_power_cache, (DT, W, 2))
+    end
   end
 
   @testset "Weyl group convenience methods" begin

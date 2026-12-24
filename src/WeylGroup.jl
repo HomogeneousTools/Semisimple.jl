@@ -84,6 +84,7 @@ struct WeylGroupElem
   word::Vector{UInt8}
 end
 Base.parent(x::WeylGroupElem) = x.parent
+Base.copy(x::WeylGroupElem) = WeylGroupElem(x.parent, copy(x.word))
 """
     word(x::WeylGroupElem) -> Vector{UInt8}
 
@@ -327,7 +328,7 @@ julia> length(w0)
 3
 ```
 """
-longest_element(W::WeylGroup) = WeylGroupElem(W, _longest_word(W))
+longest_element(W::WeylGroup) = WeylGroupElem(W, copy(_longest_word(W)))
 
 """
     right_descent_set(w::WeylGroupElem) -> Vector{Int}
