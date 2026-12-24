@@ -512,38 +512,31 @@ function _dominant_character(λ::WeightLatticeElem)
   cached = get(_dominant_character_cache, key, nothing)
   cached === nothing || return cached
   # All terms of the Freudenthal sum Σ are nonnegative and
-  # 2SΣ = m(μ)·S(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·S|λ+ρ|², so when that bound fits in
+  # 2Σ = m(μ)·(|λ+ρ|² − |μ+ρ|²) ≤ dim V(λ)·|λ+ρ|², so when that bound fits in
   # an Int, so does every intermediate of the recursion.
-  bound = degree(λ) * _quadratic(λ.type.omega_form, λ.vec, length(λ.vec))
-  T = bound <= typemax(Int) ? Int : BigInt
+  λρ = λ + weyl_vector(λ.type)
+  T = degree(λ) * dot(λρ, λρ) <= typemax(Int) ? Int : BigInt
   result = _dominant_character_kernel(T, λ.vec, λ.type)
   _dominant_character_cache[key] = result
   return result
-end
-
-@inline function _quadratic(form::Matrix{Int}, μ, R::Int)
-  s = 0
-  @inbounds for j in 1:R, i in 1:R
-    s += (μ[i] + 1) * form[i, j] * (μ[j] + 1)
-  end
-  s
 end
 
 function _dominant_character_kernel(
   ::Type{T}, λ_vec::Vector{Int}, dt::DynkinType
 ) where {T<:Integer}
   R = length(λ_vec)
-  C, S, B_omega_S = dt.cartan, dt.omega_scale, dt.omega_form
-  refl = _rootdata(dt).refl
+  C, d = dt.cartan, dt.symmetrizer
+  rootdata = _rootdata(dt)
+  refl = rootdata.refl
   type_data = _dominant_character_type_data(dt)
   α_w, α_dot_α, dα = type_data.α_w, type_data.α_dot_α, type_data.dα
-  dom_weights = _dominant_weights_kernel(λ_vec, dt, α_w)
+  dom_weights = _dominant_weights_kernel(λ_vec, α_w, rootdata.positive_roots_list)
 
   n_dom = length(dom_weights)
   dom_index = Dict{Vector{Int},Int}()
   sizehint!(dom_index, n_dom)
   for i in 1:n_dom
-    dom_index[dom_weights[i]] = i
+    dom_index[first(dom_weights[i])] = i
   end
   # The caller picks T: the inner sum Σ and the resulting multiplicities can
   # exceed typemax(Int64) for large representations (e.g. V(ρ) of E₈).
@@ -551,12 +544,11 @@ function _dominant_character_kernel(
   dom_mults[1] = one(T)
 
   n_pos = length(α_w)
-  first_term_S = _quadratic(B_omega_S, λ_vec, R)
   v_work = Vector{Int}(undef, R)
   root_mults = Vector{Int}(undef, n_pos)
 
   for idx in 2:n_dom
-    μ_vec = dom_weights[idx]
+    μ_vec, depth = dom_weights[idx]   # depth = λ - μ in simple roots
     Σ = zero(T)
 
     # merge W_μ-equivalent roots
@@ -612,19 +604,23 @@ function _dominant_character_kernel(
     end
 
     if !iszero(Σ)
-      denom_S = first_term_S - _quadratic(B_omega_S, μ_vec, R)
-      iszero(denom_S) && throw(
+      # ‖λ+ρ‖² - ‖μ+ρ‖² = (λ-μ, λ+μ+2ρ), where (α_i, ω_j) = d_i δ_ij
+      denom = 0
+      @inbounds for i in 1:R
+        denom += depth[i] * d[i] * (λ_vec[i] + μ_vec[i] + 2)
+      end
+      iszero(denom) && throw(
         DomainError(
           μ_vec,
           "Freudenthal formula for type $dt and highest weight $λ_vec has zero denominator at μ=$μ_vec",
         ),
       )
-      numerator = 2 * S * Σ
-      mult, rem = divrem(numerator, denom_S)
+      numerator = 2 * Σ
+      mult, rem = divrem(numerator, denom)
       iszero(rem) || throw(
         DomainError(
-          (numerator=numerator, denominator=denom_S),
-          "Freudenthal formula for type $dt and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom_S",
+          (numerator=numerator, denominator=denom),
+          "Freudenthal formula for type $dt and highest weight $λ_vec gave a non-integer multiplicity at μ=$μ_vec: $numerator / $denom",
         ),
       )
       dom_mults[idx] = mult
@@ -635,7 +631,7 @@ function _dominant_character_kernel(
   sizehint!(dom_result, n_dom)
   for idx in 1:n_dom
     iszero(dom_mults[idx]) && continue
-    dom_result[dom_weights[idx]] = dom_mults[idx]
+    dom_result[first(dom_weights[idx])] = dom_mults[idx]
   end
   return dom_result
 end

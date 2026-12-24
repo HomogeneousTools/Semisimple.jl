@@ -537,27 +537,26 @@ function weyl_orbit(w::WeightLatticeElem)
   return orbit
 end
 
-function _dominant_weights_kernel(λ::Vector{Int}, dt::DynkinType, α_w::Vector{Vector{Int}})
-  R = length(λ)
-  result = Set([λ])
-  todo = [λ]
-  while !isempty(todo)
-    new_todo = Vector{Int}[]
-    for w in todo, α in α_w
+# Returns the dominant weights below `λ` as pairs `μ => λ - μ`, with `μ` in fundamental
+# weight and `λ - μ` in simple root coordinates, sorted by decreasing level (the first
+# entry is `λ` itself).  `α_w` and `pos_roots` are the positive roots in these two bases.
+function _dominant_weights_kernel(
+  λ::Vector{Int}, α_w::Vector{Vector{Int}}, pos_roots::Vector{Vector{Int}}
+)
+  seen = Set([λ])
+  weights = [λ => zero(λ)]
+  for (w, depth) in weights   # grows while we iterate over it
+    for k in eachindex(α_w)
+      α = α_w[k]
       all(i -> (@inbounds w[i] >= α[i]), eachindex(w, α)) || continue
       w_sub = w - α
-      if w_sub ∉ result
-        push!(result, w_sub)
-        push!(new_todo, w_sub)
+      if w_sub ∉ seen
+        push!(seen, w_sub)
+        push!(weights, w_sub => depth + pos_roots[k])
       end
     end
-    todo = new_todo
   end
-  Cinv = dt.cartan_inv
-  level_vec = [sum(Cinv[i, j] for i in 1:R) for j in 1:R]
-  weights = collect(result)
-  sort!(weights; by=w -> -sum(w[i] * level_vec[i] for i in 1:R))
-  return weights
+  return sort!(weights; by=p -> sum(last(p)))
 end
 
 """
@@ -581,8 +580,9 @@ julia> length(dominant_weights(λ))
 """
 function dominant_weights(hw::WeightLatticeElem)
   is_dominant(hw) || throw(ArgumentError("Highest weight must be dominant"))
-  data = _dominant_character_type_data(hw.type)
-  return [_wle(hw.type, v) for v in _dominant_weights_kernel(hw.vec, hw.type, data.α_w)]
+  α_w = _dominant_character_type_data(hw.type).α_w
+  pos_roots = _rootdata(hw.type).positive_roots_list
+  return [_wle(hw.type, v) for (v, _) in _dominant_weights_kernel(hw.vec, α_w, pos_roots)]
 end
 
 # ─── Weyl dimension formula ─────────────────────────────────────────────────
