@@ -126,7 +126,8 @@ end
 """
     cartan_matrix(DT::DynkinType) -> Matrix{Int}
 
-Cartan matrix, which is block-diagonal for a product of simple types.
+Return the Cartan matrix ``(\\langle α_i^\\vee, α_j \\rangle)_{i,j}`` of `DT`, with the
+simple roots in Bourbaki order. It is block-diagonal for a product of simple types.
 This is the matrix stored in `DT`, which must not be modified.
 
 # Examples
