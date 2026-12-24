@@ -23,6 +23,8 @@ using LinearAlgebra: LinearAlgebra, det
   @test TypeB(3) === TypeB(3)
   @test TypeC(3) === TypeC(3)
   @test TypeD(4) === TypeD(4)
+  @test TypeA(Int32(3)) === TypeA(3)
+  @test TypeE(big(6)) === TypeE(6)
 
   # Product types
   PT = ProductDynkinType(TypeA(3), TypeD(5))
