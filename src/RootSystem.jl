@@ -530,7 +530,9 @@ _dual_coxeter((c, N)::Factor) =
   elseif c == 'C'
     ones(Int, N)
   elseif c == 'F'
-    [1, 2, 3, 2]
+    # F₄∨ is F₄ with the nodes reversed: the highest short root α₁+2α₂+3α₃+2α₄
+    # becomes 2α₁∨+3α₂∨+2α₃∨+α₄∨
+    [2, 3, 2, 1]
   elseif c == 'G'
     [1, 2]
   else
