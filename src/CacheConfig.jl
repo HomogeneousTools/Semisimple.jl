@@ -103,7 +103,6 @@ function clear_caches!()
       @atomic dt.weyldim = nothing
       @atomic dt.domdata = nothing
       @atomic dt.w0 = nothing
-      @atomic dt.cosets = nothing
     end
   end
   # LRU caches

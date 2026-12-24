@@ -323,17 +323,6 @@ end
     @test degree(fundamental_weight(TypeA(17), 1)) == 18
     @test degree(TypeA(2), [1, 0]) == 3
   end
-
-  @testset "Weylloop constants" begin
-    # (subtype, dimension of the ε-space, permutation size)
-    for (DT, constants) in [
-      (TypeE(6), (:D, 6, 5)), (TypeE(7), (:A, 8, 8)), (TypeE(8), (:D, 8, 8)),
-      (TypeF4, (:B, 4, 4)), (TypeG2, (:A, 3, 3)),
-    ]
-      @test Semisimple._weylloop_params(only(DT.factors))[2:4] == constants
-    end
-    @test length(Semisimple._coset_reps(TypeE(7))) == 72
-  end
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -2555,25 +2544,26 @@ end
   end
 end
 
-@testset "Weylloop ε-basis roundtrip" begin
-  # Test that _w2e! followed by _e2w! is the identity for all simple types.
-  # Uses deterministic pseudo-random weight vectors to avoid a Random dependency.
-  simple_types = [
-    TypeA(4), TypeB(3), TypeC(3), TypeD(5),
-    TypeE(6), TypeE(7), TypeE(8), TypeF4, TypeG2,
+@testset "Weyl orbits" begin
+  for DT in [
+    TypeA(1), TypeA(4), TypeB(3), TypeC(3), TypeD(5), TypeE(6), TypeE(7), TypeE(8),
+    TypeF4, TypeG2, ProductDynkinType(TypeB(2), TypeA(3)),
   ]
-  for DT in simple_types
     R = rank(DT)
-    family, _, ED, _ = Semisimple._weylloop_params(only(DT.factors))
-    e = zeros(Int, ED)
-    w2 = zeros(Int, R)
-    for trial in 1:100
-      w = [((trial * 7 + i * 13) % 11) - 5 for i in 1:R]
-      Semisimple._w2e!(family, e, w, R)
-      Semisimple._e2w!(family, w2, e, R)
-      @test w2 == w
+    ω = fundamental_weights(DT)
+    # the orbit is a union of orbits if it is stable under simple reflections, and
+    # a single one if moreover exactly one of its elements is dominant
+    for λ in (zero(ω[1]), ω[1], ω[R], ω[1] + 2ω[R])
+      orbit = weyl_orbit(λ)
+      elements = Set(orbit)
+      @test length(elements) == length(orbit)
+      @test all(w * gen(weyl_group(DT), i) in elements for w in orbit for i in 1:R)
+      @test filter(is_dominant, orbit) == [λ]
+      # any other element gives the same orbit
+      @test Set(weyl_orbit(last(orbit))) == elements
     end
   end
+  @test length(weyl_orbit(weyl_vector(TypeA(5)))) == weyl_order(TypeA(5))
 end
 
 # ═══════════════════════════════════════════════════════════════════════

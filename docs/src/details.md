@@ -10,8 +10,8 @@ these caches is important for benchmarking and memory management.
 
 ### Available caches
 
-Data that depends only on the Dynkin type (root system, longest element, coset
-representatives, Freudenthal intermediates, Weyl dimension data) is computed on
+Data that depends only on the Dynkin type (root system, longest element,
+Freudenthal intermediates, Weyl dimension data) is computed on
 first use and stored in the [`DynkinType`](@ref) itself. Results that depend on
 weights are kept in four bounded `LRU` caches (from
 [LRUCache.jl](https://github.com/JuliaCollections/LRUCache.jl)) whose total
@@ -324,16 +324,12 @@ Semisimple.jl follows these design principles:
 
 ### Weyl orbit traversal
 
-Weyl orbits are computed by the code in `src/Weylloop.jl`, which
-implements LiE-style systematic orbit traversal.  Rather than a hash-set BFS
-that scales with orbit size, it converts weight coordinates to the **ε-basis**
-where classical Weyl subgroups act as permutations (type A) or
-permutations + sign flips (types B/C/D).  Orbits are enumerated via
-lexicographic permutation generation and Gray-code sign flips, eliminating
-the ``O(|\text{orbit}|)`` hash-set overhead that would otherwise dominate for
-large orbits (e.g., E₈ orbits with millions of elements).  For exceptional
-types, precomputed coset representatives reduce the problem to the classical
-case.
+The internal function [`Semisimple.weylloop`](@ref) traverses a Weyl orbit depth
+first, starting from its dominant weight.  A non-dominant weight ``w`` is only
+reached from ``s_j(w)``, where ``j`` is its first negative coordinate.  This makes
+the orbit a tree, so no hash set is needed to recognise weights that were already
+visited, and the memory use does not grow with the orbit (e.g., E₈ orbits with
+millions of elements).
 
 ## API reference
 

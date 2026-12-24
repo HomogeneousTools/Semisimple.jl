@@ -19,7 +19,6 @@ module Semisimple
 using LRUCache
 using PrecompileTools
 using Preferences
-using LinearAlgebra: I as _I
 
 # ─── Cache budget (computed before any cache is created) ─────────────────────
 
@@ -55,7 +54,7 @@ include("WeightLattice.jl")
 # ─── Weyl groups ────────────────────────────────────────────────────────────
 include("WeylGroup.jl")
 
-# ─── Weylloop — systematic Weyl orbit traversal (LiE-style) ────────────────
+# ─── Weylloop — Weyl orbit traversal ────────────────────────────────────────
 include("Weylloop.jl")
 
 # ─── Characters and representation ring ─────────────────────────────────────

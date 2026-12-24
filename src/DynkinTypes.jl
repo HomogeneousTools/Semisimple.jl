@@ -70,7 +70,6 @@ mutable struct DynkinType
   @atomic weyldim::Union{Nothing,Tuple{BigInt,Vector{Vector{Int}}}}
   @atomic domdata::Union{Nothing,DominantCharacterTypeData}
   @atomic w0::Union{Nothing,Vector{UInt8}}
-  @atomic cosets::Union{Nothing,Vector{Matrix{Int}}}
 
   function DynkinType(::Val{:raw}, factors::Vector{Factor})
     R = sum(last, factors)
@@ -86,7 +85,7 @@ mutable struct DynkinType
       append!(dual_permutation, length(dual_permutation) .+ _dual_node.(c, N, 1:N))
     end
     new(factors, R, name, hash(name), C, d, B, Cinv, scale, Int.(Bω * scale),
-      dual_permutation, nothing, nothing, nothing, nothing, nothing, nothing)
+      dual_permutation, nothing, nothing, nothing, nothing, nothing)
   end
 end
 
