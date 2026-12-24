@@ -78,7 +78,8 @@ mutable struct DynkinType
     C, d = _cartan_data(factors, R)
     B = [d[i] * C[i, j] for i in 1:R, j in 1:R]
     Cinv = inv(Rational{Int}.(C))
-    Bω = transpose(Cinv) * B * Cinv
+    # With D the symmetrizer, C⁻ᵀ(DC)C⁻¹ = C⁻ᵀD.
+    Bω = [Cinv[j, i] * d[j] for i in 1:R, j in 1:R]
     scale = Int(lcm(denominator.(Bω)))
     dual_permutation = Int[]
     for (c, N) in factors
