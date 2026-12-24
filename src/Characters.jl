@@ -1170,56 +1170,6 @@ end
 
 # ─── Symmetric and exterior powers: Newton–Girard ────────────────────────────
 
-for (f, cache, sgn) in (
-  (:symmetric_power, :_symmetric_power_cache, :(1)),
-  (:exterior_power, :_exterior_power_cache, :(iseven(r) ? -1 : 1)),
-)
-  ext = f === :exterior_power
-  newton = Symbol(:_, f, :_newton_girard)
-  @eval begin
-    function $f(λ::WeightLatticeElem, k::Integer)
-      is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
-      k < 0 && return WeylCharacter(λ.type)
-      k == 0 && return _unit_char(λ.type)
-      k == 1 && return WeylCharacter(λ)
-      $(ext ? :(k > degree(λ) && return WeylCharacter(λ.type)) : nothing)
-      key = (λ.type, λ.vec, Int(k))
-      cached = get($cache, key, nothing)
-      cached === nothing || return copy(cached)
-      result = $newton(λ, _dominant_character(λ), k)
-      $cache[key] = copy(result)
-      return result
-    end
-    function $f(V::WeylCharacter, k::Integer)
-      k < 0 && return WeylCharacter(V.type)
-      k == 0 && return _unit_char(V.type)
-      k == 1 && return copy(V)
-      is_irreducible(V) && return $f(highest_weight(V), k)
-      key = (V.type, V, Int(k))
-      cached = get($cache, key, nothing)
-      cached === nothing || return copy(cached)
-      result = $newton(V, _base_dominant(V), k)
-      $cache[(V.type, copy(V), Int(k))] = copy(result)
-      return result
-    end
-    function $newton(x, dom_mults::Dict{Vector{Int},BigInt}, k::Integer)
-      result = WeylCharacter(x.type)
-      adams = Dict{Vector{Int},BigInt}()
-      sizehint!(adams, length(dom_mults))
-      for r in 1:k
-        empty!(adams)
-        for (μ, m) in dom_mults
-          adams[r * μ] = m
-        end
-        for (μ, m) in $f(x, k - r).terms
-          addmul!(result, _brauer_klimyk_dominant(adams, μ), $sgn * m)
-        end
-      end
-      return _newton_girard_divide!(result, k)
-    end
-  end
-end
-
 """
     symmetric_power(λ::WeightLatticeElem, k::Integer) -> WeylCharacter
 
@@ -1245,7 +1195,54 @@ julia> Sym(6, spin)
 B3(0, 0, 6) + B3(0, 0, 4) + B3(0, 0, 2) + B3(0, 0, 0)
 ```
 """
-symmetric_power(λ::WeightLatticeElem, k::Integer)
+function symmetric_power(λ::WeightLatticeElem, k::Integer)
+  is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
+  k < 0 && return WeylCharacter(λ.type)
+  k == 0 && return _unit_char(λ.type)
+  k == 1 && return WeylCharacter(λ)
+  key = (λ.type, λ.vec, Int(k))
+  cached = get(_symmetric_power_cache, key, nothing)
+  cached === nothing || return copy(cached)
+  lower = [symmetric_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, 1)
+  _symmetric_power_cache[key] = copy(result)
+  return result
+end
+
+# The k-th symmetric (ε = 1) or exterior (ε = -1) power of V by Newton–Girard:
+#   k·Sₖ = Σᵣ εʳ⁻¹ ψʳ(V) ⊗ Sₖ₋ᵣ,   r = 1, …, k
+# `dom_mults` holds the multiplicities of the dominant weights of V, and `lower[r]` is
+# Sₖ₋ᵣ, so one method serves both kinds of powers, of irreducible and of virtual
+# characters.
+function _newton_girard(
+  dom_mults::Dict{Vector{Int},BigInt}, lower::Vector{WeylCharacter}, ε::Int
+)
+  k = length(lower)
+  result = WeylCharacter(first(lower).type)
+  adams = Dict{Vector{Int},BigInt}()
+  sizehint!(adams, length(dom_mults))
+  for r in 1:k
+    # ψʳ multiplies every weight by r, so dominant weights stay dominant.
+    empty!(adams)
+    for (μ, m) in dom_mults
+      adams[r * μ] = m
+    end
+    c = isodd(r) ? 1 : ε
+    for (μ, m) in lower[r].terms
+      addmul!(result, _brauer_klimyk_dominant(adams, μ), c * m)
+    end
+  end
+  return _newton_girard_divide!(result, k)
+end
+
+# Multiplicities of the dominant weights of a virtual character.
+function _dominant_multiplicities(V::WeylCharacter)
+  result = Dict{Vector{Int},BigInt}()
+  for (λ, m_λ) in V.terms, (μ, m_μ) in _dominant_character(λ)
+    result[μ] = get(result, μ, BigInt(0)) + m_λ * m_μ
+  end
+  return result
+end
 
 """
     symmetric_power(V::WeylCharacter, k::Integer) -> WeylCharacter
@@ -1283,7 +1280,19 @@ julia> # Sym²(V ⊕ V) = 3·Sym²V ⊕ ⋀²V (dimension identity: C(6+1,2) = 2
 true
 ```
 """
-symmetric_power(V::WeylCharacter, k::Integer)
+function symmetric_power(V::WeylCharacter, k::Integer)
+  k < 0 && return WeylCharacter(V.type)
+  k == 0 && return _unit_char(V.type)
+  k == 1 && return copy(V)
+  is_irreducible(V) && return symmetric_power(highest_weight(V), k)
+  key = (V.type, V, Int(k))
+  cached = get(_symmetric_power_cache, key, nothing)
+  cached === nothing || return copy(cached)
+  lower = [symmetric_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, 1)
+  _symmetric_power_cache[(V.type, copy(V), Int(k))] = copy(result)
+  return result
+end
 
 """
     exterior_power(λ::WeightLatticeElem, k::Integer) -> WeylCharacter
@@ -1310,7 +1319,20 @@ julia> ⋀(6, spin)
 B3(1, 0, 0) + B3(0, 1, 0)
 ```
 """
-exterior_power(λ::WeightLatticeElem, k::Integer)
+function exterior_power(λ::WeightLatticeElem, k::Integer)
+  is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
+  k < 0 && return WeylCharacter(λ.type)
+  k == 0 && return _unit_char(λ.type)
+  k == 1 && return WeylCharacter(λ)
+  k > degree(λ) && return WeylCharacter(λ.type)
+  key = (λ.type, λ.vec, Int(k))
+  cached = get(_exterior_power_cache, key, nothing)
+  cached === nothing || return copy(cached)
+  lower = [exterior_power(λ, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_character(λ), lower, -1)
+  _exterior_power_cache[key] = copy(result)
+  return result
+end
 
 """
     exterior_power(V::WeylCharacter, k::Integer) -> WeylCharacter
@@ -1347,14 +1369,18 @@ julia> exterior_power(V, 2) == exterior_power(ω1, 2)
 true
 ```
 """
-exterior_power(V::WeylCharacter, k::Integer)
-
-function _base_dominant(V::WeylCharacter)
-  base = Dict{Vector{Int},BigInt}()
-  for (λ, m_λ) in V.terms, (μ, m_μ) in _dominant_character(λ)
-    base[μ] = get(base, μ, BigInt(0)) + m_λ * m_μ
-  end
-  return base
+function exterior_power(V::WeylCharacter, k::Integer)
+  k < 0 && return WeylCharacter(V.type)
+  k == 0 && return _unit_char(V.type)
+  k == 1 && return copy(V)
+  is_irreducible(V) && return exterior_power(highest_weight(V), k)
+  key = (V.type, V, Int(k))
+  cached = get(_exterior_power_cache, key, nothing)
+  cached === nothing || return copy(cached)
+  lower = [exterior_power(V, k - r) for r in 1:k]
+  result = _newton_girard(_dominant_multiplicities(V), lower, -1)
+  _exterior_power_cache[(V.type, copy(V), Int(k))] = copy(result)
+  return result
 end
 
 function _newton_girard_divide!(result::WeylCharacter, k::Integer)
