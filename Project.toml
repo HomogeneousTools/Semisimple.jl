@@ -1,6 +1,6 @@
 name = "Semisimple"
 uuid = "c99f5fee-6cdb-4bf1-806f-d7690e6ee6f7"
-version = "1.4.0"
+version = "2.0.0-rc.1"
 authors = ["Pieter Belmans <p.belmans@uu.nl>"]
 
 [deps]
