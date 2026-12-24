@@ -135,6 +135,7 @@ Base.:(==)(a::RootSystem, b::RootSystem) =
   a.type == b.type && a.positive_roots_list == b.positive_roots_list &&
   a.positive_coroots_list == b.positive_coroots_list &&
   a.refl == b.refl && a.highest_coroot_idx == b.highest_coroot_idx
+Base.hash(RS::RootSystem, h::UInt) = hash(RS.type, h)
 
 function _rootdata(dt::DynkinType)
   cached = @atomic :acquire dt.rootdata

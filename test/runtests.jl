@@ -160,6 +160,10 @@ end
     α1 = simple_root(RS, 1)
     α2 = simple_root(RS, 2)
 
+    # equal root systems hash alike, also when their data was rebuilt in between
+    clear_caches!()
+    @test RootSystem(dt) == RS
+    @test hash(RootSystem(dt)) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
     @test RootSpaceElem(TypeA(2), (1, 1)) == α1 + α2
     @test α1 - α2 == RootSpaceElem(TypeA(2), [1, -1])
