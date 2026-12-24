@@ -64,6 +64,7 @@ mutable struct DynkinType
   const cartan_inv::Matrix{Rational{Int}}
   const omega_scale::Int
   const omega_form::Matrix{Int}
+  const dual_permutation::Vector{Int}
   @atomic rootdata::Union{Nothing,RootData}
   @atomic rootset::Union{Nothing,Set{Vector{Int}}}
   @atomic weyldim::Union{Nothing,Tuple{BigInt,Vector{Vector{Int}}}}
@@ -79,10 +80,27 @@ mutable struct DynkinType
     Cinv = inv(Rational{Int}.(C))
     Bω = transpose(Cinv) * B * Cinv
     scale = Int(lcm(denominator.(Bω)))
+    dual_permutation = Int[]
+    for (c, N) in factors
+      append!(dual_permutation, length(dual_permutation) .+ _dual_node.(c, N, 1:N))
+    end
     new(factors, R, name, hash(name), C, d, B, Cinv, scale, Int.(Bω * scale),
-      nothing, nothing, nothing, nothing, nothing, nothing)
+      dual_permutation, nothing, nothing, nothing, nothing, nothing, nothing)
   end
 end
+
+# `-w₀` permutes the fundamental weights by a diagram automorphism, trivial
+# except in types A, D (odd rank) and E₆.
+_dual_node(c::Char, N::Int, i::Int) =
+  if c == 'A'
+    N + 1 - i
+  elseif c == 'D' && isodd(N) && i >= N - 1
+    2N - 1 - i
+  elseif c == 'E' && N == 6
+    (6, 2, 5, 4, 3, 1)[i]
+  else
+    i
+  end
 
 const _lock = ReentrantLock()
 const _interned = Dict{Vector{Factor},DynkinType}()

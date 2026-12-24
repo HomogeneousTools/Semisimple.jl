@@ -1117,7 +1117,7 @@ julia> [dual(fundamental_weight(TypeA(3), i)) for i in 1:3]
  ω1
 ```
 """
-dual(λ::WeightLatticeElem) = -_act(λ, _longest_word(weyl_group(λ.type)))
+dual(λ::WeightLatticeElem) = _wle(λ.type, λ.vec[λ.type.dual_permutation])
 """
     dual(V::WeylCharacter) -> WeylCharacter
 
