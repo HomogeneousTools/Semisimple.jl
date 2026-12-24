@@ -1828,6 +1828,9 @@ algebra, and the bilinear form is normalized so long roots have squared length
 For the adjoint representation, the Dynkin index equals the dual Coxeter number.
 The result is always a non-negative half-integer.
 
+Only defined for simple types: a representation of a product has one index for each
+simple factor, so product types throw an `ArgumentError`.
+
 # Examples
 ```jldoctest
 julia> using Semisimple
@@ -1840,6 +1843,9 @@ julia> dynkin_index(fundamental_weight(TypeE(8), 8))
 ```
 """
 function dynkin_index(λ::WeightLatticeElem)
+  is_simple(λ.type) || throw(
+    ArgumentError("the Dynkin index is only defined for simple types, got $(λ.type)")
+  )
   is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
   iszero(λ) && return Rational{BigInt}(0)
   θ = _theta(λ)
