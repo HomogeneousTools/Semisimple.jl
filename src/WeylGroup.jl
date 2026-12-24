@@ -114,6 +114,10 @@ Base.hash(x::WeylGroupElem, h::UInt) = hash(x.word, h)
 Base.show(io::IO, x::WeylGroupElem) =
   print(io, isempty(x.word) ? "id" : join(("s$(i)" for i in x.word), " * "))
 
+Base.broadcastable(
+  x::Union{WeightLatticeElem,RootSpaceElem,WeylGroupElem,RootSystem,WeylGroup}
+) = Ref(x)
+
 """
     (W::WeylGroup)(word::Vector{<:Integer}; normalize=true) -> WeylGroupElem
 

@@ -191,6 +191,11 @@ end
     RS = RootSystem(TypeA(2))
     ω1 = fundamental_weight(TypeA(2), 1)
 
+    @test fundamental_weights(TypeA(2)) .+ ω1 ==
+      [2 * ω1, ω1 + fundamental_weight(TypeA(2), 2)]
+    @test all(is_root.(roots(RS)))
+    @test simple_root.(RS, 1:2) == simple_roots(RS)
+    @test ω1 .* gens(weyl_group(TypeA(2))) == [reflect(ω1, 1), ω1]
     @test ω1 * 2 == 2 * ω1
     @test zero(ω1) == WeightLatticeElem(TypeA(2), [0, 0])
     @test fundamental_weights(TypeA(2)) == [fundamental_weight(TypeA(2), i) for i in 1:2]
