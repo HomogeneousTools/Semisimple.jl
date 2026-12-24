@@ -1859,6 +1859,7 @@ c(λ) = \\frac{2\\,(λ,\\, λ + 2ρ)}{(θ, θ)}
 
 where ``(\\cdot,\\cdot)`` is the Cartan bilinear form and ``θ`` is the
 highest root. The normalization ensures long roots have squared length 2.
+For a product type this is done on each simple factor, and the eigenvalues add up.
 
 # Examples
 ```jldoctest
@@ -1873,6 +1874,14 @@ julia> casimir_eigenvalue(fundamental_weight(TypeB(3), 3))
 """
 function casimir_eigenvalue(λ::WeightLatticeElem)
   is_dominant(λ) || throw(ArgumentError("Weight must be dominant"))
+  dt = λ.type
+  if !is_simple(dt)
+    offsets = component_offsets(dt)
+    return sum(1:n_components(dt)) do i
+      T = component_type(dt, i)
+      casimir_eigenvalue(_wle(T, λ.vec[(offsets[i] + 1):(offsets[i] + rank(T))]))
+    end
+  end
   θ = _theta(λ)
   return 2 * dot(λ, λ + 2 * weyl_vector(λ.type)) // dot(θ, θ)
 end
