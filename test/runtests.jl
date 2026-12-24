@@ -1573,6 +1573,29 @@ end
     @test iszero(WeylCharacter(ω1) - WeylCharacter(ω1))
   end
 
+  @testset "Brauer–Klimyk accumulator types" begin
+    for (DT, λ, μ) in (
+      (TypeB(4), [1, 0, 1, 0], [1, 1, 1, 1]),
+      (TypeG2, [2, 1], [3, 0]),
+      (TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1]),
+      (ProductDynkinType(TypeA(2), TypeB(2)), [1, 1, 0, 1], [2, 0, 1, 1]),
+    )
+      dc = dominant_character(WeightLatticeElem(DT, λ))
+      μ = WeightLatticeElem(DT, μ)
+      expected = Semisimple._brauer_klimyk_accumulate(BigInt, dc, μ)
+      @test Semisimple._brauer_klimyk_accumulate(Int, dc, μ) == expected
+      @test Semisimple._brauer_klimyk_dominant(dc, μ) == expected
+
+      # Too large for the Int bound, but the final coefficients still fit
+      c = typemax(Int) ÷ maximum(m -> abs(m), values(expected.terms))
+      scaled = Dict(ν => c * m for (ν, m) in dc)
+      @test Semisimple._brauer_klimyk_dominant(scaled, μ) == c * expected
+      # Final coefficients that do not fit throw instead of wrapping
+      huge = Dict(ν => big(2)^64 * m for (ν, m) in dc)
+      @test_throws InexactError Semisimple._brauer_klimyk_dominant(huge, μ)
+    end
+  end
+
   # ─── Littlewood–Richardson rule ──────────────────────────────────
   @testset "Littlewood–Richardson rule" begin
     # Verify LR matches Brauer–Klimyk for all Type A tests

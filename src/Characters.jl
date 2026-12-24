@@ -692,17 +692,17 @@ end
 
 # acc[key] += x for a workspace `key`, which is copied only when it is new.
 # (A plain setindex! would replace the stored key by the workspace.)
-function _accumulate!(acc::Dict{Vector{Int},BigInt}, key::Vector{Int}, x::Integer)
+function _accumulate!(acc::Dict{Vector{Int},T}, key::Vector{Int}, x::Integer) where {T}
   idx = Base.ht_keyindex(acc, key)
   if idx > 0
     @inbounds acc.vals[idx] += x
   else
-    acc[copy(key)] = BigInt(0) + x
+    acc[copy(key)] = zero(T) + x
   end
   return nothing
 end
 
-function _collect_character(acc::Dict{Vector{Int},BigInt}, dt::DynkinType)
+function _collect_character(acc::Dict{Vector{Int},<:Integer}, dt::DynkinType)
   result = WeylCharacter(dt)
   for (k, v) in acc
     iszero(v) && continue
@@ -759,12 +759,24 @@ function _brauer_klimyk_dominant(
   dom_char::Dict{Vector{Int},<:Integer}, μ::WeightLatticeElem
 )
   is_dominant(μ) || throw(ArgumentError("Weight μ must be dominant"))
+  # Every partial sum below is a signed sum over orbit points, hence bounded by
+  # Σ|m|·|W|.  When that fits in an Int, so does everything we accumulate.
+  bound = weyl_order(μ.type) * sum(m -> abs(BigInt(m)), values(dom_char); init=BigInt(0))
+  T = bound <= typemax(Int) ? Int : BigInt
+  return _brauer_klimyk_accumulate(T, dom_char, μ)
+end
+
+# Accumulates in `T`, which the caller must have checked to be large enough.
+function _brauer_klimyk_accumulate(
+  ::Type{T}, dom_char::Dict{Vector{Int},<:Integer}, μ::WeightLatticeElem
+) where {T<:Integer}
   dt, μ_vec, R = μ.type, μ.vec, length(μ.vec)
   C = dt.cartan
-  acc = Dict{Vector{Int},BigInt}()
+  acc = Dict{Vector{Int},T}()
   dr = Vector{Int}(undef, R)
-  for (λ_dom_vec, m) in dom_char
-    iszero(m) && continue
+  for (λ_dom_vec, mult) in dom_char
+    iszero(mult) && continue
+    m = T(mult)
     weylloop(dt, λ_dom_vec) do orbit_wt
       @inbounds for j in 1:R
         dr[j] = μ_vec[j] + orbit_wt[j]
