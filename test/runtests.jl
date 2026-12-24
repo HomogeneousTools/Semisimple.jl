@@ -318,6 +318,9 @@ end
   @test dynkin_diagram(TypeA(1)) == "○\n1"
   @test dynkin_diagram(TypeA(3)) == "○───○───○\n1   2   3"
   @test dynkin_diagram(TypeA(5)) == "○───○───○───○───○\n1   2   3   4   5"
+  # Two-digit labels stay below their node
+  nodes, labels = split(string(dynkin_diagram(TypeA(12))), '\n')
+  @test findall(==('○'), collect(nodes)) == [first(m) for m in findall(r"\d+", labels)]
 
   # B-type: double bond with arrow pointing right (to short root)
   @test dynkin_diagram(TypeB(2)) == "○═>═○\n1   2"

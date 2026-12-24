@@ -443,6 +443,9 @@ Base.:(==)(s::AbstractString, d::DynkinDiagram) = s == d.str
 Base.string(d::DynkinDiagram) = d.str
 Base.hash(d::DynkinDiagram, h::UInt) = hash(d.str, h)
 
+# Nodes are drawn four columns apart.
+_diagram_labels(nodes) = rstrip(join(rpad(i, 4) for i in nodes))
+
 function _diagram((c, N)::Factor)
   c == 'F' && return "○───○═>═○───○\n1   2   3   4"
   c == 'G' && return "○≡<≡○\n1   2"
@@ -450,10 +453,10 @@ function _diagram((c, N)::Factor)
     prefix = " "^(4 * (N - 2)) * "○ $N"
     fork = " "^(4 * (N - 2) - 1) * "/"
     return prefix * "\n" * fork * "\n" * join(fill("○", N - 1), "───") * "\n" *
-           join(1:(N - 1), "   ")
+           _diagram_labels(1:(N - 1))
   elseif c == 'E'
     main = join(fill("○", N - 1), "───")
-    return " "^8 * "○ 2\n" * " "^8 * "|\n" * main * "\n" * join([1; 3:N], "   ")
+    return " "^8 * "○ 2\n" * " "^8 * "|\n" * main * "\n" * _diagram_labels([1; 3:N])
   end
   nodes = if c == 'A'
     join(fill("○", N), "───")
@@ -461,7 +464,7 @@ function _diagram((c, N)::Factor)
     arrow = c == 'B' ? "═>═○" : "═<═○"
     N == 2 ? "○" * arrow : join(fill("○", N - 1), "───") * arrow
   end
-  nodes * "\n" * join(1:N, "   ")
+  nodes * "\n" * _diagram_labels(1:N)
 end
 
 """
