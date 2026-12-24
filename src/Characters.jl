@@ -827,7 +827,7 @@ function _weight_to_partition(λ::WeightLatticeElem)
 end
 
 """
-    _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer) -> Dict{Vector{Int}, Int}
+    _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer, limit=typemax(Int)) -> Union{Dict{Vector{Int}, Int}, Nothing}
 
 Compute all Littlewood–Richardson coefficients ``c^ν_{αβ}`` for partitions
 `α` and `β`, where partitions have at most `n` parts.
@@ -843,8 +843,11 @@ many of them go in each row, subject to:
    rows ``1, …, i`` is at most the number of `j - 1` in rows ``1, …, i - 1``.
 
 The cost depends on the number of tableaux and of rows, not on the number of boxes.
+If there are more than `limit` tableaux, it gives up and returns `nothing`.
 """
-function _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer)
+function _lr_coefficients(
+  α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integer, limit::Int=typemax(Int)
+)
   shape = Int[i <= length(α) ? α[i] : 0 for i in 1:n]
   content = Int[b for b in β if b > 0]
   result = Dict{Vector{Int},Int}()
@@ -852,7 +855,8 @@ function _lr_coefficients(α::Vector{<:Integer}, β::Vector{<:Integer}, n::Integ
     result[shape] = 1
   else
     strips = zeros(Int, n, length(content))
-    _lr_place!(result, shape, content, strips, 1, 1, content[1], 0)
+    left = _lr_place!(result, shape, content, strips, 1, 1, content[1], 0, limit)
+    left < 0 && return nothing
   end
   return result
 end
@@ -860,9 +864,10 @@ end
 # Choose the number `strips[row, label]` of boxes with this label in this row,
 # and recurse.  `left` boxes with this label remain to be placed, and `above` is
 # the number of boxes with label `label - 1` in the rows before `row - 1`.
+# Returns `limit` minus the number of tableaux found, and stops once it is negative.
 function _lr_place!(
   result::Dict{Vector{Int},Int}, shape::Vector{Int}, content::Vector{Int},
-  strips::Matrix{Int}, label::Int, row::Int, left::Int, above::Int,
+  strips::Matrix{Int}, label::Int, row::Int, left::Int, above::Int, limit::Int,
 )
   n = length(shape)
   most = left
@@ -881,17 +886,23 @@ function _lr_place!(
     shape[row] += boxes
     strips[row, label] = boxes
     if boxes < left
-      _lr_place!(result, shape, content, strips, label, row + 1, left - boxes, above)
+      limit = _lr_place!(
+        result, shape, content, strips, label, row + 1, left - boxes, above, limit
+      )
     elseif label < length(content)
-      _lr_place!(result, shape, content, strips, label + 1, 1, content[label + 1], 0)
+      limit = _lr_place!(
+        result, shape, content, strips, label + 1, 1, content[label + 1], 0, limit
+      )
     else
       ν = copy(shape)
       result[ν] = get(result, ν, 0) + 1
+      limit -= 1
     end
     shape[row] -= boxes
     strips[row, label] = 0
+    limit < 0 && break
   end
-  return nothing
+  return limit
 end
 
 """
@@ -927,14 +938,38 @@ function lr_tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem)
     throw(ArgumentError("lr_tensor_product requires type A"))
   is_dominant(λ) || throw(ArgumentError("First weight must be dominant"))
   is_dominant(μ) || throw(ArgumentError("Second weight must be dominant"))
+  return _lr_tensor_product(λ, μ, typemax(Int))::WeylCharacter
+end
+
+# As `lr_tensor_product`, but `nothing` if there are more than `limit` tableaux.
+function _lr_tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem, limit::Int)
   N = rank(λ.type)
+  # Use N+1 parts for GL(N+1) → SL(N+1) reduction
+  coeffs = _lr_coefficients(
+    _weight_to_partition(λ), _weight_to_partition(μ), N + 1, limit
+  )
+  coeffs === nothing && return nothing
   result = WeylCharacter(λ.type)
-  for (ν, c) in _lr_coefficients(_weight_to_partition(λ), _weight_to_partition(μ), N + 1)
+  for (ν, c) in coeffs
     at(i) = i <= length(ν) ? ν[i] : 0
     w = _wle(λ.type, [at(i) - at(i + 1) for i in 1:N])
     result.terms[w] = get(result.terms, w, 0) + c
   end
   return result
+end
+
+# The number of tableaux after which `tensor_product` switches to Brauer–Klimyk, whose
+# cost is governed by the number of weights of the smaller representation.  All weights
+# of V(λ) are compositions of |λ| into N + 1 parts, so there are at most
+# binomial(|λ| + N, N) of them.  The constants, and the factor 3^N, are empirical.
+function _lr_limit(λ::WeightLatticeElem, μ::WeightLatticeElem)
+  N = rank(λ.type)
+  # a representation and its dual have equally many weights
+  boxes = minimum(
+    sum(i * v[i] for i in 1:N) for v in (λ.vec, μ.vec, reverse(λ.vec), reverse(μ.vec))
+  )
+  estimate = 10 * prod((boxes + i) / 3i for i in 1:N)
+  return floor(Int, clamp(estimate, 5_000, 1e18))
 end
 
 # ─── Caches ──────────────────────────────────────────────────────────────────
@@ -962,7 +997,9 @@ const _exterior_power_cache = _lru(_DEFAULT_EXT_POWER_FRAC, _PowerKey, WeylChara
 Decompose the tensor product ``\\mathrm{V}(λ) \\otimes \\mathrm{V}(μ)`` into irreducibles using the
 Brauer–Klimyk algorithm. The Freudenthal formula is applied to whichever
 factor has smaller dimension, for efficiency. In type ``\\mathrm{A}`` the
-Littlewood–Richardson rule is used instead, which is typically much faster.
+Littlewood–Richardson rule is used instead, which is typically much faster.  When there
+turn out to be too many tableaux it switches to Brauer–Klimyk; use
+[`lr_tensor_product`](@ref) to avoid this.
 
 # Examples
 ```jldoctest
@@ -988,11 +1025,11 @@ function tensor_product(λ::WeightLatticeElem, μ::WeightLatticeElem)
   result = if !is_simple(dt)
     _tensor_product_factorwise(λ, μ)
   elseif isfam(dt, 'A')
-    lr_tensor_product(λ, μ)
-  elseif degree(λ) <= degree(μ)
-    _brauer_klimyk_dominant(_dominant_character(λ), μ)
-  else
-    _brauer_klimyk_dominant(_dominant_character(μ), λ)
+    _lr_tensor_product(λ, μ, _lr_limit(λ, μ))
+  end
+  if result === nothing   # not of type A, or too many tableaux
+    small, large = degree(λ) <= degree(μ) ? (λ, μ) : (μ, λ)
+    result = _brauer_klimyk_dominant(_dominant_character(small), large)
   end
   _tensor_cache[key] = copy(result)
   return result
