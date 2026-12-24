@@ -225,6 +225,8 @@ end
 
 Add `c * W` into `V` in-place, modifying `V`. Returns `V`.
 
+Coefficients are `Int`s; an `OverflowError` is thrown if one does not fit.
+
 # Examples
 ```jldoctest
 julia> using Semisimple
@@ -241,7 +243,7 @@ function addmul!(V::WeylCharacter, W::WeylCharacter, c::Integer)
   _same(V.type, W.type)
   iszero(c) && return V
   for (λ, m) in W.terms
-    new_m = get(V.terms, λ, 0) + c * m
+    new_m = Base.checked_add(get(V.terms, λ, 0), Base.checked_mul(Int(c), m))
     if iszero(new_m)
       delete!(V.terms, λ)
     else
@@ -276,7 +278,7 @@ function Base.:*(a::Integer, V::WeylCharacter)
   result = WeylCharacter(V.type)
   iszero(a) && return result
   for (λ, m) in V.terms
-    result.terms[λ] = a * m
+    result.terms[λ] = Base.checked_mul(Int(a), m)
   end
   return result
 end
@@ -357,7 +359,7 @@ function tensor_product(V::WeylCharacter, W::WeylCharacter)
   length(V.terms) > length(W.terms) && ((V, W) = (W, V))
   result = WeylCharacter(V.type)
   for (λ, m) in V.terms, (μ, n) in W.terms
-    addmul!(result, tensor_product(λ, μ), m * n)
+    addmul!(result, tensor_product(λ, μ), Base.checked_mul(m, n))
   end
   return result
 end
@@ -1696,7 +1698,11 @@ Tensor product of two virtual characters (each decomposed into irreducibles).
 function _tensor_characters(V::WeylCharacter, W::WeylCharacter)
   result = WeylCharacter(V.type)
   for (λ, m_λ) in V.terms, (μ, m_μ) in W.terms
-    addmul!(result, _brauer_klimyk_dominant(dominant_character(λ), μ), m_λ * m_μ)
+    addmul!(
+      result,
+      _brauer_klimyk_dominant(dominant_character(λ), μ),
+      Base.checked_mul(m_λ, m_μ),
+    )
   end
   return result
 end
