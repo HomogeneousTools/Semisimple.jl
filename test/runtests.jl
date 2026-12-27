@@ -9,58 +9,137 @@ using LinearAlgebra: LinearAlgebra, det
 #  Dynkin types
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Dynkin types" begin
-  @test rank(TypeA{3}) == 3
-  @test rank(TypeB{4}) == 4
-  @test rank(TypeC{5}) == 5
-  @test rank(TypeD{3}) == 3
-  @test rank(TypeD{6}) == 6
-  @test rank(TypeE{6}) == 6
-  @test rank(TypeE{7}) == 7
-  @test rank(TypeE{8}) == 8
+  @test rank(TypeA(3)) == 3
+  @test rank(TypeB(4)) == 4
+  @test rank(TypeC(5)) == 5
+  @test rank(TypeD(3)) == 3
+  @test rank(TypeD(6)) == 6
+  @test rank(TypeE(6)) == 6
+  @test rank(TypeE(7)) == 7
+  @test rank(TypeE(8)) == 8
   @test rank(TypeF4) == 4
   @test rank(TypeG2) == 2
   @test rank === LinearAlgebra.rank  # so that using both packages is not ambiguous
-  @test TypeB{3}() isa TypeB{3}
-  @test TypeC{3}() isa TypeC{3}
-  @test TypeD{4}() isa TypeD{4}
+  @test TypeB(3) === TypeB(3)
+  @test TypeC(3) === TypeC(3)
+  @test TypeD(4) === TypeD(4)
+  @test TypeA(Int32(3)) === TypeA(3)
+  @test TypeE(big(6)) === TypeE(6)
 
   # Product types
-  PT = ProductDynkinType{Tuple{TypeA{3},TypeD{5}}}
+  PT = ProductDynkinType(TypeA(3), TypeD(5))
   @test rank(PT) == 8
   @test n_components(PT) == 2
-  @test component_type(PT, 1) == TypeA{3}
-  @test component_type(PT, 2) == TypeD{5}
+  @test component_type(PT, 1) == TypeA(3)
+  @test component_type(PT, 2) == TypeD(5)
 
-  PT2 = ProductDynkinType{Tuple{TypeA{3},TypeD{5},TypeE{6}}}
+  PT2 = ProductDynkinType(TypeA(3), TypeD(5), TypeE(6))
   @test rank(PT2) == 14
 
   # Invalid types
-  @test_throws ArgumentError TypeA{0}()
-  @test_throws ArgumentError TypeB{1}()
-  @test_throws ArgumentError TypeC{1}()
-  @test_throws ArgumentError TypeD{2}()
-  @test_throws ArgumentError TypeE{5}()
-  @test_throws ArgumentError rank(TypeA{0})
-  @test_throws ArgumentError rank(TypeB{1})
-  @test_throws ArgumentError rank(TypeC{1})
-  @test_throws ArgumentError rank(TypeD{2})
-  @test_throws ArgumentError rank(TypeE{9})
-  @test_throws ArgumentError n_positive_roots(TypeD{2})
-  @test_throws ArgumentError dimension(TypeA{0})
-  @test_throws ArgumentError cartan_matrix(TypeA{0})
-  @test_throws ArgumentError RootSystem(TypeB{1})
-  @test_throws ArgumentError WeightLatticeElem(TypeA{0}, Int[])
-  @test_throws ArgumentError fundamental_weight(TypeC{1}, 1)
-  @test_throws ArgumentError rank(ProductDynkinType{Tuple{TypeA{0},TypeG2}})
-  @test_throws ArgumentError rank(ProductDynkinType{Tuple{TypeA{1},Int}})
+  @test_throws ArgumentError TypeA(0)
+  @test_throws ArgumentError TypeB(1)
+  @test_throws ArgumentError TypeC(1)
+  @test_throws ArgumentError TypeD(2)
+  @test_throws ArgumentError TypeE(5)
+  @test_throws ArgumentError TypeE(9)
+  @test_throws MethodError ProductDynkinType(TypeA(1), Int)
 
   # Display
   @test sprint(show, TypeA(3)) == "A3"
   @test sprint(show, TypeC(3)) == "C3"
   @test sprint(show, TypeD(4)) == "D4"
   @test sprint(show, TypeE(6)) == "E6"
-  @test sprint(show, TypeG2()) == "G2"
-  @test sprint(show, ProductDynkinType(TypeA{2}(), TypeG2())) == "A2 × G2"
+  @test sprint(show, TypeG2) == "G2"
+  @test sprint(show, ProductDynkinType(TypeA(2), TypeG2)) == "A2 × G2"
+end
+
+@testset "Dynkin types are values" begin
+  # interned: the same type is the same object, however it was constructed
+  @test TypeA(3) === TypeA(3)
+  @test ProductDynkinType(TypeA(1), ProductDynkinType(TypeB(2), TypeG2)) ===
+    parse_dynkin_type("A1xB2xG2")
+  @test DynkinType([('A', 1), ('B', 2), ('G', 2)]) === parse_dynkin_type("A1xB2xG2")
+  @test_throws ArgumentError DynkinType([('A', 1), ('E', 9)])
+  @test TypeA(3) != TypeD(3)
+  @test TypeB(2) != TypeC(2)
+  @test ProductDynkinType(TypeA(1), TypeB(2)) != ProductDynkinType(TypeB(2), TypeA(1))
+  # precompile images can contain a second copy, which has to be equal nonetheless
+  copied = deepcopy(TypeA(3))
+  @test copied !== TypeA(3)
+  @test copied == TypeA(3)
+  @test hash(copied) == hash(TypeA(3))
+  @test fundamental_weight(copied, 1) + fundamental_weight(TypeA(3), 2) ==
+    WeightLatticeElem(TypeA(3), [1, 1, 0])
+
+  # mixing types used to be a MethodError
+  a, b = fundamental_weight(TypeB(2), 1), fundamental_weight(TypeC(2), 1)
+  @test a != b
+  @test_throws ArgumentError a + b
+  @test_throws ArgumentError a - b
+  @test_throws ArgumentError dot(a, b)
+  @test_throws ArgumentError tensor_product(a, b)
+  @test_throws ArgumentError WeylCharacter(a) + WeylCharacter(b)
+  @test_throws ArgumentError reflect(a, simple_root(RootSystem(TypeC(2)), 1))
+  @test_throws ArgumentError a * gen(weyl_group(TypeC(2)), 1)
+  @test_throws ArgumentError coroot_pairing(a, simple_root(RootSystem(TypeC(2)), 1))
+
+  # the coordinates are not shared with the input
+  v = [1, 0]
+  w, r = WeightLatticeElem(TypeA(2), v), RootSpaceElem(TypeA(2), v)
+  v[1] = 5
+  @test w == fundamental_weight(TypeA(2), 1)
+  @test coefficients(r) == [1, 0]
+
+  # ... nor with what the accessors return: the stored data cannot be changed
+  B2 = TypeB(2)
+  ω2, α1 = fundamental_weight(B2, 2), simple_root(RootSystem(B2), 1)
+  coefficients(ω2)[1] = 7
+  coefficients(α1)[1] = 7
+  @test ω2 == fundamental_weight(B2, 2)
+  @test simple_root(RootSystem(B2), 1) == RootSpaceElem(B2, [1, 0])
+  @test is_positive_root(α1)
+  for data in (
+    cartan_matrix, cartan_symmetrizer, cartan_bilinear_form, cartan_matrix_inverse,
+    last ∘ omega_bilinear_form_scaled,
+  )
+    expected = copy(data(B2))
+    fill!(data(B2), 0)
+    @test data(B2) == expected
+  end
+  @test reflect(ω2, 2) == WeightLatticeElem(B2, [1, -1])
+
+  # wrong number of coordinates
+  @test_throws ArgumentError WeightLatticeElem(TypeA(2), (1, 0, 0))
+  @test_throws ArgumentError RootSpaceElem(TypeA(2), (1,))
+  @test_throws ArgumentError character_from_weights(TypeA(2), Dict([1, 0, 0] => 1))
+
+  # a Dynkin type broadcasts as a scalar
+  @test fundamental_weight.(TypeA(2), 1:2) == fundamental_weights(TypeA(2))
+  # its data is shared, so it is not charged to a weight that points at it
+  @test Base.summarysize(fundamental_weight(TypeE(8), 1)) < 200
+end
+
+@testset "Precompile workload" begin
+  # it runs for three types while precompiling, and has to work for any other
+  for DT in (TypeG2, TypeD(4), ProductDynkinType(TypeB(2), TypeA(1)))
+    @test Semisimple._workload(DT) === nothing
+  end
+end
+
+@testset "Inner products of roots" begin
+  for DT in [TypeA(4), TypeB(3), TypeC(3), TypeD(4), TypeF4, TypeG2,
+    ProductDynkinType(TypeA(2), TypeB(3))]
+    roots = positive_roots(RootSystem(DT))
+    # the same in the simple root basis, the weight basis, and mixed
+    @test all(
+      dot(α, β) == dot(WeightLatticeElem(α), WeightLatticeElem(β)) ==
+      dot(α, WeightLatticeElem(β)) == dot(WeightLatticeElem(α), β) for
+      α in roots, β in roots
+    )
+  end
+  @test dot(simple_root(RootSystem(TypeA(2)), 1), simple_root(RootSystem(TypeA(2)), 2)) ==
+    -1
 end
 
 @testset "Coverage edge cases" begin
@@ -87,72 +166,50 @@ end
     @test cache_info().exterior_power.maxsize == 8000
     Semisimple._apply_cache_preferences!()  # back to the defaults for the tests below
     @test cache_info().tensor.maxsize > 2000
+    # the size a cache is created with when the package is loaded
+    @test Semisimple._lru(0.5, Int, Int).maxsize ==
+      Semisimple._cache_maxsize(Semisimple._default_cache_budget(), 0.5)
   end
 
-  @testset "Dynkin type wrappers" begin
-    dt::DynkinType = TypeA{2}()
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
-    diag = dynkin_diagram(TypeA{2})
+  @testset "Dynkin type accessors" begin
+    dt::DynkinType = TypeA(2)
+    PT = ProductDynkinType(TypeA(2), TypeB(3))
+    diag = dynkin_diagram(TypeA(2))
 
-    @test TypeB(3) isa TypeB{3}
-    @test TypeA(Int32(3)) === TypeA{3}()
-    @test TypeE(big(6)) === TypeE{6}()
-    @test Semisimple.is_valid_dynkin_type(TypeF4)
-    @test Semisimple.is_valid_dynkin_type(TypeG2)
-    @test Semisimple._invalid_dynkin_type_message(TypeF4) == "TypeF4 is valid"
-    @test Semisimple._invalid_dynkin_type_message(TypeG2) == "TypeG2 is valid"
-    @test Base.invokelatest(rank, TypeF4) == 4
-    @test Base.invokelatest(rank, TypeG2) == 2
-    @test Base.invokelatest(rank, dt) == 2
-    @test Base.invokelatest(n_positive_roots, TypeE{6}) == 36
-    @test Base.invokelatest(n_positive_roots, TypeE{7}) == 63
-    @test Base.invokelatest(n_positive_roots, TypeE{8}) == 120
-    @test Base.invokelatest(n_positive_roots, TypeF4) == 24
-    @test Base.invokelatest(n_positive_roots, TypeG2) == 6
-    @test Base.invokelatest(n_positive_roots, dt) == 3
-    @test n_components(TypeA{2}) == 1
-    @test Base.invokelatest(n_components, dt) == 1
+    @test n_positive_roots(TypeE(6)) == 36
+    @test n_positive_roots(TypeE(7)) == 63
+    @test n_positive_roots(TypeE(8)) == 120
+    @test n_positive_roots(TypeF4) == 24
+    @test n_positive_roots(TypeG2) == 6
+    @test n_positive_roots(dt) == 3
+    @test n_components(dt) == 1
     @test component_ranks(PT) == (2, 3)
     @test component_offsets(PT) == (0, 2)
     @test sprint(show, MIME"text/plain"(), diag) == "○───○\n1   2"
+    @test sprint(show, diag) == "○───○\n1   2"
+    @test diag == dynkin_diagram(dt)
     @test diag == "○───○\n1   2"
     @test "○───○\n1   2" == diag
     @test hash(diag, UInt(0)) == hash("○───○\n1   2", UInt(0))
   end
 
-  @testset "Cartan runtime fallbacks" begin
-    DT = TypeA{17}
-    C = cartan_matrix(DT)
-    @test Semisimple._cartan_matrix_runtime(DT) == C
-    @test Base.invokelatest(cartan_matrix, DT()) == C
-
-    B = cartan_bilinear_form(DT)
-    @test Semisimple._cartan_bilinear_form_runtime(DT) == B
-    @test Base.invokelatest(cartan_bilinear_form, DT()) == B
-
-    Cinv = cartan_matrix_inverse(DT)
-    @test Semisimple._cartan_matrix_inverse_runtime(DT) == Cinv
-    @test Base.invokelatest(cartan_matrix_inverse, DT()) == Cinv
-
-    S, Bω = omega_bilinear_form_scaled(DT)
-    @test Semisimple._omega_bilinear_form_scaled_runtime(DT) == (S, Bω)
-  end
-
   @testset "Root system wrappers" begin
-    dt::DynkinType = TypeA{2}()
-    RS = Base.invokelatest(RootSystem, dt)
+    dt::DynkinType = TypeA(2)
+    RS = RootSystem(dt)
     α1 = simple_root(RS, 1)
     α2 = simple_root(RS, 2)
 
-    @test Semisimple._make_root_system_runtime(TypeA{17}) == RootSystem(TypeA{17})
-    @test hash(Semisimple._make_root_system_runtime(TypeA{2})) == hash(RS)
+    # equal root systems hash alike, also when their data was rebuilt in between
+    clear_caches!()
+    @test RootSystem(dt) == RS
+    @test hash(RootSystem(dt)) == hash(RS)
     @test sprint(show, RS) == "Root system of type A2, rank 2 with 3 positive roots"
-    @test RootSpaceElem(TypeA{2}, (1, 1)) == α1 + α2
-    @test_throws DimensionMismatch RootSpaceElem(TypeA{2}, [1, 1, 1])
-    @test α1 - α2 == RootSpaceElem(TypeA{2}, [1, -1])
-    @test α1 * 2 == RootSpaceElem(TypeA{2}, [2, 0])
+    @test RootSpaceElem(TypeA(2), (1, 1)) == α1 + α2
+    @test α1 - α2 == RootSpaceElem(TypeA(2), [1, -1])
+    @test α1 * 2 == RootSpaceElem(TypeA(2), [2, 0])
     @test hash(α1, UInt(0)) == hash(simple_root(RS, 1), UInt(0))
-    @test iszero(zero(typeof(α1)))
+    @test isequal(α1, simple_root(RS, 1))
+    @test iszero(zero(α1))
     @test positive_roots(RS) == [positive_root(RS, i) for i in 1:3]
     @test negative_root(RS, 1) == -α1
     @test negative_roots(RS) == [negative_root(RS, i) for i in 1:3]
@@ -163,31 +220,32 @@ end
     @test_throws BoundsError(RS, 3) simple_root(RS, 3)
     @test simple_coroots(RS) == simple_roots(RS)
     @test positive_coroots(RS)[1:2] == simple_coroots(RS)
-    @test Base.invokelatest(coxeter_coefficients, TypeC{3}) == SVector(2, 2, 1)
-    @test dual_coxeter_coefficients(ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}) ==
+    @test coxeter_coefficients(TypeC(3)) == SVector(2, 2, 1)
+    @test dual_coxeter_coefficients(ProductDynkinType(TypeA(2), TypeB(2))) ==
       SVector(1, 1, 1, 1)
-    @test Base.invokelatest(dual_coxeter_coefficients, dt) == SVector(1, 1)
-    @test Base.invokelatest(coxeter_number, dt) == 3
-    @test Base.invokelatest(dual_coxeter_number, dt) == 3
+    @test dual_coxeter_coefficients(dt) == SVector(1, 1)
+    @test coxeter_number(dt) == 3
+    @test dual_coxeter_number(dt) == 3
   end
 
   @testset "Weight lattice wrappers" begin
-    RS = RootSystem(TypeA{2})
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    RS = RootSystem(TypeA(2))
+    ω1 = fundamental_weight(TypeA(2), 1)
 
-    @test fundamental_weights(TypeA{2}) .+ ω1 ==
-      [2 * ω1, ω1 + fundamental_weight(TypeA{2}, 2)]
-    @test all(is_root.(RS, roots(RS)))
-    @test ω1 .* gens(weyl_group(TypeA{2})) == [reflect(ω1, 1), ω1]
+    @test fundamental_weights(TypeA(2)) .+ ω1 ==
+      [2 * ω1, ω1 + fundamental_weight(TypeA(2), 2)]
+    @test all(is_root.(roots(RS)))
+    @test simple_root.(RS, 1:2) == simple_roots(RS)
+    @test ω1 .* gens(weyl_group(TypeA(2))) == [reflect(ω1, 1), ω1]
     @test ω1 * 2 == 2 * ω1
-    @test zero(ω1) == WeightLatticeElem(TypeA{2}, [0, 0])
-    @test fundamental_weights(TypeA{2}) == [fundamental_weight(TypeA{2}, i) for i in 1:2]
-    @test_throws ArgumentError fundamental_weight(TypeA{2}, 0)
-    @test_throws ArgumentError fundamental_weight(TypeA{2}, 3)
+    @test zero(ω1) == WeightLatticeElem(TypeA(2), [0, 0])
+    @test fundamental_weights(TypeA(2)) == [fundamental_weight(TypeA(2), i) for i in 1:2]
+    @test_throws ArgumentError fundamental_weight(TypeA(2), 0)
+    @test_throws ArgumentError fundamental_weight(TypeA(2), 3)
     @test dot(simple_root(RS, 1), ω1) == 1//1
     for DT in (
-      TypeA{4}, TypeB{3}, TypeC{4}, TypeD{5}, TypeE{7}, TypeF4, TypeG2, TypeB{17},
-      ProductDynkinType{Tuple{TypeA{2},TypeG2}},
+      TypeA(4), TypeB(3), TypeC(4), TypeD(5), TypeE(7), TypeF4, TypeG2, TypeB(17),
+      ProductDynkinType(TypeA(2), TypeG2),
     )
       R = rank(DT)
       v = WeightLatticeElem(DT, [(-1)^i * i for i in 1:R])
@@ -200,22 +258,25 @@ end
   end
 
   @testset "Character convenience methods" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     z = zero(ω1)
     V = WeylCharacter(ω1)
     W = WeylCharacter(ω2)
     mixed = WeylCharacter(2 * ω1) + 2 * W
     signed = WeylCharacter(2 * ω1) - 2 * W
 
-    @test WeylCharacter(TypeA{2}, [1, 0]) == V
+    @test Set(keys(mixed)) == Set([2 * ω1, ω2])
+    @test sort!(collect(values(mixed))) == [1, 2]
+
+    @test WeylCharacter(TypeA(2), [1, 0]) == V
     @test isone(WeylCharacter(z))
     sum_pairs = sort!(collect(pairs(V + W)); by=p -> p.first.vec, rev=true)
     @test first.(sum_pairs) == [ω1, ω2]
     @test last.(sum_pairs) == [1, 1]
     @test sum_pairs == [ω1 => 1, ω2 => 1]
     @test collect(V) isa Vector{Pair{typeof(ω1),Int}}
-    @test sprint(show, WeylCharacter(TypeA{2})) == "0"
+    @test sprint(show, WeylCharacter(TypeA(2))) == "0"
     @test sprint(show, V) == "A2(1, 0)"
     @test sprint(show, -V) == "-A2(1, 0)"
     @test sprint(show, 2 * V) == "2*A2(1, 0)"
@@ -233,7 +294,7 @@ end
   end
 
   @testset "Mutating a result leaves the caches alone" begin
-    for DT in (TypeA{3}, TypeB{3})
+    for DT in (TypeA(3), TypeB(3))
       λ = fundamental_weight(DT, 1)
       V = WeylCharacter(λ)
       W = V + WeylCharacter(zero(λ))
@@ -252,6 +313,8 @@ end
 
       expected = dominant_character(λ)
       empty!(dominant_character(λ))
+      @test dominant_character(λ) == expected
+      first(keys(dominant_character(λ)))[1] += 1  # the keys are copies as well
       @test dominant_character(λ) == expected
 
       w0 = longest_element(weyl_group(DT))
@@ -276,34 +339,32 @@ end
   end
 
   @testset "Weyl group convenience methods" begin
-    dt::DynkinType = TypeA{2}()
-    W = Base.invokelatest(weyl_group, dt)
+    dt::DynkinType = TypeA(2)
+    W = weyl_group(dt)
     x = W([1, 2]; normalize=false)
     e = one(W)
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}()
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    PT = ProductDynkinType(TypeA(2), TypeB(2))
 
     @test sprint(show, W) == "Weyl group of type A2"
     @test sprint(show, e) == "id"
     @test sprint(show, x) == "s1 * s2"
     @test hash(x, UInt(0)) == hash(W([1, 2]; normalize=false), UInt(0))
+    @test hash(weyl_group(TypeA(2))) == hash(W)
+    y = copy(x)
+    @test y == x && word(y) !== word(x)
     @test isone(e)
     @test x^0 == e
     @test x^2 == x * x
     @test x^(-1) == inv(x)
-    @test Base.invokelatest(weyl_order, TypeC{3}) == 48
-    @test Base.invokelatest(weyl_order, TypeD{4}) == 192
-    @test Base.invokelatest(weyl_order, TypeE{6}) == BigInt(51840)
-    @test Base.invokelatest(weyl_order, TypeF4) == BigInt(1152)
+    @test weyl_order(TypeC(3)) == 48
+    @test weyl_order(TypeD(4)) == 192
+    @test weyl_order(TypeE(6)) == BigInt(51840)
+    @test weyl_order(TypeF4) == BigInt(1152)
     @test weyl_order(PT) == 48
-    @test Semisimple._weyl_denominator(TypeA{2}) == BigInt(2)
-    @test length(Semisimple._weyl_dim_scaled_roots(TypeA{2})) == 3
-    @test Semisimple._degree_runtime(TypeA{17}, fundamental_weight(TypeA{17}, 1)) == 18
-    @test degree(TypeA{2}, [1, 0]) == 3
-    @test degree(TypeA{2}(), [1, 0]) == 3
-    @test weyl_dimension(TypeA{2}, ω1) == 3
-    @test weyl_dimension(TypeA{2}, [1, 0]) == 3
-    @test weyl_dimension(TypeA{2}(), [1, 0]) == 3
+    @test Semisimple._weyl_dimension_data(TypeA(2))[1] == BigInt(2)
+    @test length(Semisimple._weyl_dimension_data(TypeA(2))[2]) == 3
+    @test degree(fundamental_weight(TypeA(17), 1)) == 18
+    @test degree(TypeA(2), [1, 0]) == 3
   end
 end
 
@@ -312,33 +373,33 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Dynkin diagrams" begin
   # Simple A-type: linear chain
-  @test dynkin_diagram(TypeA{1}) == "○\n1"
-  @test dynkin_diagram(TypeA{3}) == "○───○───○\n1   2   3"
-  @test dynkin_diagram(TypeA{5}) == "○───○───○───○───○\n1   2   3   4   5"
+  @test dynkin_diagram(TypeA(1)) == "○\n1"
+  @test dynkin_diagram(TypeA(3)) == "○───○───○\n1   2   3"
+  @test dynkin_diagram(TypeA(5)) == "○───○───○───○───○\n1   2   3   4   5"
   # Two-digit labels stay below their node
-  nodes, labels = split(string(dynkin_diagram(TypeA{12})), '\n')
+  nodes, labels = split(string(dynkin_diagram(TypeA(12))), '\n')
   @test findall(==('○'), collect(nodes)) == [first(m) for m in findall(r"\d+", labels)]
 
   # B-type: double bond with arrow pointing right (to short root)
-  @test dynkin_diagram(TypeB{2}) == "○═>═○\n1   2"
-  @test dynkin_diagram(TypeB{3}) == "○───○═>═○\n1   2   3"
+  @test dynkin_diagram(TypeB(2)) == "○═>═○\n1   2"
+  @test dynkin_diagram(TypeB(3)) == "○───○═>═○\n1   2   3"
 
   # C-type: double bond with arrow pointing left (to long root)
-  @test dynkin_diagram(TypeC{2}) == "○═<═○\n1   2"
-  @test dynkin_diagram(TypeC{4}) == "○───○───○═<═○\n1   2   3   4"
+  @test dynkin_diagram(TypeC(2)) == "○═<═○\n1   2"
+  @test dynkin_diagram(TypeC(4)) == "○───○───○═<═○\n1   2   3   4"
 
   # D-type: forked tail (Bourbaki orientation — top node is N, fork from N-2)
-  @test dynkin_diagram(TypeD{3}) == "    ○ 3\n   /\n○───○\n1   2"
-  @test dynkin_diagram(TypeD{4}) == "        ○ 4\n       /\n○───○───○\n1   2   3"
-  @test dynkin_diagram(TypeD{5}) ==
+  @test dynkin_diagram(TypeD(3)) == "    ○ 3\n   /\n○───○\n1   2"
+  @test dynkin_diagram(TypeD(4)) == "        ○ 4\n       /\n○───○───○\n1   2   3"
+  @test dynkin_diagram(TypeD(5)) ==
     "            ○ 5\n           /\n○───○───○───○\n1   2   3   4"
 
   # E-type: node 2 branches off node 4 (Bourbaki)
-  @test dynkin_diagram(TypeE{6}) ==
+  @test dynkin_diagram(TypeE(6)) ==
     "        ○ 2\n        |\n○───○───○───○───○\n1   3   4   5   6"
-  @test dynkin_diagram(TypeE{7}) ==
+  @test dynkin_diagram(TypeE(7)) ==
     "        ○ 2\n        |\n○───○───○───○───○───○\n1   3   4   5   6   7"
-  @test dynkin_diagram(TypeE{8}) ==
+  @test dynkin_diagram(TypeE(8)) ==
     "        ○ 2\n        |\n○───○───○───○───○───○───○\n1   3   4   5   6   7   8"
 
   # F4 and G2
@@ -346,37 +407,33 @@ end
   @test dynkin_diagram(TypeG2) == "○≡<≡○\n1   2"
 
   # Product type: labelled sections separated by blank lines
-  PT = ProductDynkinType{Tuple{TypeA{1},TypeB{2}}}()
+  PT = ProductDynkinType(TypeA(1), TypeB(2))
   @test dynkin_diagram(PT) == "A1:\n○\n1\n\nB2:\n○═>═○\n1   2"
 
-  # Instance dispatch matches type dispatch
-  @test dynkin_diagram(TypeA{3}()) == dynkin_diagram(TypeA{3})
-  @test dynkin_diagram(TypeE{6}()) == dynkin_diagram(TypeE{6})
-
   # Return type is DynkinDiagram, not raw String
-  @test dynkin_diagram(TypeA{3}) isa DynkinDiagram
+  @test dynkin_diagram(TypeA(3)) isa DynkinDiagram
   @test dynkin_diagram(TypeG2) isa DynkinDiagram
   @test dynkin_diagram(PT) isa DynkinDiagram
 
   # string() recovers the raw multi-line string
-  @test string(dynkin_diagram(TypeA{3})) == "○───○───○\n1   2   3"
+  @test string(dynkin_diagram(TypeA(3))) == "○───○───○\n1   2   3"
   @test string(dynkin_diagram(TypeF4)) == "○───○═>═○───○\n1   2   3   4"
 end
 @testset "Cartan matrices" begin
   # A2
-  C_A2 = cartan_matrix(TypeA{2})
+  C_A2 = cartan_matrix(TypeA(2))
   @test C_A2 == [2 -1; -1 2]
 
   # B2: C[2,1] = -2
-  C_B2 = cartan_matrix(TypeB{2})
+  C_B2 = cartan_matrix(TypeB(2))
   @test C_B2 == [2 -1; -2 2]
 
   # C2: C[1,2] = -2
-  C_C2 = cartan_matrix(TypeC{2})
+  C_C2 = cartan_matrix(TypeC(2))
   @test C_C2 == [2 -2; -1 2]
 
   # B3
-  C_B3 = cartan_matrix(TypeB{3})
+  C_B3 = cartan_matrix(TypeB(3))
   @test C_B3 == [2 -1 0; -1 2 -1; 0 -2 2]
 
   # G2
@@ -384,7 +441,7 @@ end
   @test C_G2 == [2 -3; -1 2]
 
   # D3 (Bourbaki: node 1 branches to 2 and 3)
-  C_D3 = cartan_matrix(TypeD{3})
+  C_D3 = cartan_matrix(TypeD(3))
   @test C_D3 == [2 -1 -1; -1 2 0; -1 0 2]
 
   # F4  (Bourbaki: 1 - 2 >=> 3 - 4, so C[3,2] = -2)
@@ -392,51 +449,57 @@ end
   @test C_F4 == [2 -1 0 0; -1 2 -1 0; 0 -2 2 -1; 0 0 -1 2]
 
   # A1 (simplest case)
-  C_A1 = cartan_matrix(TypeA{1})
+  C_A1 = cartan_matrix(TypeA(1))
   @test C_A1[1, 1] == 2
 
   # Symmetry check: C is NOT symmetric in general, but diag(d)*C IS
-  for DT in [TypeA{3}, TypeB{3}, TypeC{3}, TypeD{4}, TypeE{6}, TypeF4, TypeG2]
+  for DT in [TypeA(3), TypeB(3), TypeC(3), TypeD(4), TypeE(6), TypeF4, TypeG2]
     B = cartan_bilinear_form(DT)
     @test B == B'
   end
 
+  # The same form on weights is C⁻ᵀ B C⁻¹, scaled by the least S that makes it integral
+  for DT in [TypeA(3), TypeB(3), TypeD(4), TypeG2, ProductDynkinType(TypeA(2), TypeG2)]
+    S, Bω = omega_bilinear_form_scaled(DT)
+    Cinv = cartan_matrix_inverse(DT)
+    @test Bω == S * Cinv' * cartan_bilinear_form(DT) * Cinv
+    @test gcd(S, gcd(Bω)) == 1
+  end
+
   # Product type: block-diagonal
-  C_prod = cartan_matrix(ProductDynkinType{Tuple{TypeA{2},TypeG2}})
+  C_prod = cartan_matrix(ProductDynkinType(TypeA(2), TypeG2))
   @test size(C_prod) == (4, 4)
-  @test C_prod[1:2, 1:2] == cartan_matrix(TypeA{2})
+  @test C_prod[1:2, 1:2] == cartan_matrix(TypeA(2))
   @test C_prod[3:4, 3:4] == cartan_matrix(TypeG2)
   @test C_prod[1:2, 3:4] == zeros(Int, 2, 2)
 
   # Cartan determinant (connection index)
   # The determinant depends on the root system structure
-  @test cartan_determinant(TypeA{1}) == 2
-  @test cartan_determinant(TypeA{2}) == 3
-  @test cartan_determinant(TypeA{3}) == 4
-  @test cartan_determinant(TypeD{4}) == 4
-  @test cartan_determinant(TypeE{6}) == 3
+  @test cartan_determinant(TypeA(1)) == 2
+  @test cartan_determinant(TypeA(2)) == 3
+  @test cartan_determinant(TypeA(3)) == 4
+  @test cartan_determinant(TypeD(4)) == 4
+  @test cartan_determinant(TypeE(6)) == 3
 
   # Multiply-laced types
-  @test cartan_determinant(TypeB{2}) == 2
-  @test cartan_determinant(TypeB{3}) == 2
-  @test cartan_determinant(TypeC{2}) == 2
-  @test cartan_determinant(TypeC{3}) == 2
+  @test cartan_determinant(TypeB(2)) == 2
+  @test cartan_determinant(TypeB(3)) == 2
+  @test cartan_determinant(TypeC(2)) == 2
+  @test cartan_determinant(TypeC(3)) == 2
   @test cartan_determinant(TypeF4) == 1
   @test cartan_determinant(TypeG2) == 1
 
-  # Instance dispatch
-  @test cartan_determinant(TypeA{2}()) == cartan_determinant(TypeA{2})
-
-  # Runtime symmetrizer fallback for high-rank simple and product types
-  @test cartan_symmetrizer(TypeA{17}) == SVector{17,Int}(ntuple(_ -> 1, Val(17)))
-  PT_runtime = ProductDynkinType{Tuple{TypeA{9},TypeB{8}}}
-  @test collect(cartan_symmetrizer(PT_runtime)) ==
-    vcat(collect(cartan_symmetrizer(TypeA{9})), collect(cartan_symmetrizer(TypeB{8})))
+  # Each connected component has its own normalization.
+  @test cartan_symmetrizer(TypeA(17)) == ones(Int, 17)
+  factors = (TypeA(9), TypeB(8), TypeG2)
+  PT = ProductDynkinType(factors...)
+  @test cartan_symmetrizer(PT) == vcat(cartan_symmetrizer.(factors)...)
+  @test cartan_determinant(PT) == 20
 
   # Cross-check: cartan_determinant == det(cartan_matrix) for all simple types
-  for DT in [TypeA{1}, TypeA{2}, TypeA{3}, TypeA{4}, TypeB{2}, TypeB{3},
-    TypeC{2}, TypeC{3}, TypeD{4}, TypeD{5},
-    TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2]
+  for DT in [TypeA(1), TypeA(2), TypeA(3), TypeA(4), TypeB(2), TypeB(3),
+    TypeC(2), TypeC(3), TypeD(4), TypeD(5),
+    TypeE(6), TypeE(7), TypeE(8), TypeF4, TypeG2]
     @test cartan_determinant(DT) == round(Int, det(Matrix{Float64}(cartan_matrix(DT))))
   end
 end
@@ -447,11 +510,11 @@ end
 @testset "Root systems" begin
   # Verify the number of positive roots matches the formula
   for (DT, expected) in [
-    (TypeA{1}, 1), (TypeA{2}, 3), (TypeA{3}, 6), (TypeA{6}, 21),
-    (TypeB{2}, 4), (TypeB{3}, 9), (TypeB{6}, 36),
-    (TypeC{2}, 4), (TypeC{3}, 9), (TypeC{6}, 36),
-    (TypeD{4}, 12), (TypeD{6}, 30),
-    (TypeE{6}, 36), (TypeE{7}, 63), (TypeE{8}, 120),
+    (TypeA(1), 1), (TypeA(2), 3), (TypeA(3), 6), (TypeA(6), 21),
+    (TypeB(2), 4), (TypeB(3), 9), (TypeB(6), 36),
+    (TypeC(2), 4), (TypeC(3), 9), (TypeC(6), 36),
+    (TypeD(4), 12), (TypeD(6), 30),
+    (TypeE(6), 36), (TypeE(7), 63), (TypeE(8), 120),
     (TypeF4, 24),
     (TypeG2, 6),
   ]
@@ -461,26 +524,26 @@ end
     @test n_simple_roots(RS) == rank(DT)
   end
 
-  RS_A10 = RootSystem(TypeA{10})
-  RS_A17 = RootSystem(TypeA{17})
+  RS_A10 = RootSystem(TypeA(10))
+  RS_A17 = RootSystem(TypeA(17))
   @test n_positive_roots(RS_A10) == 55
   @test n_positive_roots(RS_A17) == 153
-  @test coefficients(highest_root(RS_A10)) == SVector{10,Int}(ntuple(_ -> 1, Val(10)))
-  @test coefficients(highest_root(RS_A17)) == SVector{17,Int}(ntuple(_ -> 1, Val(17)))
-  @test RootSystem(TypeA{17}) === RS_A17
+  @test coefficients(highest_root(RS_A10)) == ones(Int, 10)
+  @test coefficients(highest_root(RS_A17)) == ones(Int, 17)
+  @test RootSystem(TypeA(17)) === RS_A17
 
   # Simple roots are standard basis vectors
-  RS_A3 = RootSystem(TypeA{3})
+  RS_A3 = RootSystem(TypeA(3))
   @test coefficients(simple_root(RS_A3, 1)) == [1, 0, 0]
   @test coefficients(simple_root(RS_A3, 2)) == [0, 1, 0]
   @test coefficients(simple_root(RS_A3, 3)) == [0, 0, 1]
 
   # Highest root
-  RS_A2 = RootSystem(TypeA{2})
+  RS_A2 = RootSystem(TypeA(2))
   hr = highest_root(RS_A2)
   @test coefficients(hr) == [1, 1]  # α1 + α2
 
-  RS_B2 = RootSystem(TypeB{2})
+  RS_B2 = RootSystem(TypeB(2))
   hr_B2 = highest_root(RS_B2)
   @test height(hr_B2) == sum(coefficients(hr_B2))
 
@@ -502,29 +565,32 @@ end
   hcr_A2 = highest_coroot(RS_A2)
   @test coefficients(hcr_A2) == [1, 1]  # Same coroot structure for A2
 
-  c_A2 = coxeter_coefficients(TypeA{2})
+  c_A2 = coxeter_coefficients(TypeA(2))
   @test c_A2 == [1, 1]
-  @test length(c_A2) == rank(TypeA{2})
+  @test length(c_A2) == rank(TypeA(2))
 
-  c_A3 = coxeter_coefficients(TypeA{3})
+  c_A3 = coxeter_coefficients(TypeA(3))
   @test c_A3 == [1, 1, 1]  # Simply-laced: all 1s
 
-  c_B2 = coxeter_coefficients(TypeB{2})
+  c_B2 = coxeter_coefficients(TypeB(2))
   @test c_B2 == [1, 2]  # Type B: [1, 2, ..., 2]
 
   c_G2 = coxeter_coefficients(TypeG2)
   @test c_G2 == [3, 2]  # G2 Coxeter coefficients
 
-  # Product type: must return SVector (not Vector), matching simple-type contract
-  c_prod = coxeter_coefficients(ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}())
-  @test c_prod isa SVector
-  @test c_prod == vcat(coxeter_coefficients(TypeA{2}), coxeter_coefficients(TypeB{3}))
+  @test coxeter_coefficients(TypeF4) == [2, 3, 4, 2]
+  @test coxeter_coefficients(TypeF4) == coefficients(highest_root(RootSystem(TypeF4)))
+
+  # Product types use the same storage as simple types
+  c_prod = coxeter_coefficients(ProductDynkinType(TypeA(2), TypeB(3)))
+  @test c_prod isa Vector{Int}
+  @test c_prod == vcat(coxeter_coefficients(TypeA(2)), coxeter_coefficients(TypeB(3)))
 
   # Dual Coxeter coefficients: highest short root of the dual root system
-  dc_B2 = dual_coxeter_coefficients(TypeB{2})
+  dc_B2 = dual_coxeter_coefficients(TypeB(2))
   @test dc_B2 == [1, 1]  # B2∨=C2; highest short root of C2 has coefficients [1,1]
 
-  dc_C2 = dual_coxeter_coefficients(TypeC{2})
+  dc_C2 = dual_coxeter_coefficients(TypeC(2))
   @test dc_C2 == [1, 1]  # C2∨=B2; highest short root of B2 (=e1) has coefficients [1,1]
 
   dc_G2 = dual_coxeter_coefficients(TypeG2)
@@ -535,49 +601,49 @@ end
 
   # They are the coefficients of the coroot of the highest root
   for DT in (
-    TypeA{4}, TypeB{2}, TypeB{4}, TypeC{2}, TypeC{4}, TypeD{5}, TypeE{6}, TypeE{7},
-    TypeE{8}, TypeF4, TypeG2,
+    TypeA(4), TypeB(2), TypeB(4), TypeC(2), TypeC(4), TypeD(5), TypeE(6), TypeE(7),
+    TypeE(8), TypeF4, TypeG2,
   )
     @test dual_coxeter_coefficients(DT) ==
       coefficients(last(positive_coroots(RootSystem(DT))))
   end
 
   # Coxeter number: h = 1 + ∑ cᵢ
-  h_A1 = coxeter_number(TypeA{1})
+  h_A1 = coxeter_number(TypeA(1))
   @test h_A1 == 2  # 1 + 1
 
-  h_A2 = coxeter_number(TypeA{2})
+  h_A2 = coxeter_number(TypeA(2))
   @test h_A2 == 3  # 1 + 1 + 1
 
-  h_A3 = coxeter_number(TypeA{3})
+  h_A3 = coxeter_number(TypeA(3))
   @test h_A3 == 4  # 1 + 1 + 1 + 1
 
-  h_B2 = coxeter_number(TypeB{2})
+  h_B2 = coxeter_number(TypeB(2))
   @test h_B2 == 4  # 1 + 1 + 2
 
   h_G2 = coxeter_number(TypeG2)
   @test h_G2 == 6  # 1 + 3 + 2
 
   # Dual Coxeter number: h* = 1 + ∑ c*ᵢ
-  h_star_A1 = dual_coxeter_number(TypeA{1})
+  h_star_A1 = dual_coxeter_number(TypeA(1))
   @test h_star_A1 == 2  # 1 + 1
 
-  h_star_A2 = dual_coxeter_number(TypeA{2})
+  h_star_A2 = dual_coxeter_number(TypeA(2))
   @test h_star_A2 == 3  # 1 + 1 + 1
 
-  h_star_A3 = dual_coxeter_number(TypeA{3})
+  h_star_A3 = dual_coxeter_number(TypeA(3))
   @test h_star_A3 == 4  # 1 + 1 + 1 + 1
 
-  h_star_B2 = dual_coxeter_number(TypeB{2})
+  h_star_B2 = dual_coxeter_number(TypeB(2))
   @test h_star_B2 == 3  # 1 + 1 + 1 = 3 = 2·2-1
 
-  h_star_C2 = dual_coxeter_number(TypeC{2})
+  h_star_C2 = dual_coxeter_number(TypeC(2))
   @test h_star_C2 == 3  # 1 + 1 + 1 = 3 = 2+1
 
-  h_star_B3 = dual_coxeter_number(TypeB{3})
+  h_star_B3 = dual_coxeter_number(TypeB(3))
   @test h_star_B3 == 5  # 1 + 1+2+1 = 5 = 2·3-1
 
-  h_star_C3 = dual_coxeter_number(TypeC{3})
+  h_star_C3 = dual_coxeter_number(TypeC(3))
   @test h_star_C3 == 4  # 1 + 1+1+1 = 4 = 3+1
 
   h_star_G2 = dual_coxeter_number(TypeG2)
@@ -587,30 +653,30 @@ end
   @test h_star_F4 == 9  # 1 + 2+3+2+1 = 9
 
   # Degrees of fundamental invariants
-  deg_A2 = degrees_fundamental_invariants(TypeA{2})
+  deg_A2 = degrees_fundamental_invariants(TypeA(2))
   @test deg_A2 == [2, 3]
-  @test degrees_fundamental_invariants(TypeA{4}) == [2, 3, 4, 5]  # 2..n+1
+  @test degrees_fundamental_invariants(TypeA(4)) == [2, 3, 4, 5]  # 2..n+1
 
   deg_G2 = degrees_fundamental_invariants(TypeG2)
   @test deg_G2 == [2, 6]
   @test degrees_fundamental_invariants(TypeF4) == [2, 6, 8, 12]
 
   # B_n and C_n: 2, 4, 6, ..., 2n
-  @test degrees_fundamental_invariants(TypeB{2}) == [2, 4]
-  @test degrees_fundamental_invariants(TypeB{3}) == [2, 4, 6]
-  @test degrees_fundamental_invariants(TypeB{4}) == [2, 4, 6, 8]
-  @test degrees_fundamental_invariants(TypeC{2}) == [2, 4]
-  @test degrees_fundamental_invariants(TypeC{3}) == [2, 4, 6]
+  @test degrees_fundamental_invariants(TypeB(2)) == [2, 4]
+  @test degrees_fundamental_invariants(TypeB(3)) == [2, 4, 6]
+  @test degrees_fundamental_invariants(TypeB(4)) == [2, 4, 6, 8]
+  @test degrees_fundamental_invariants(TypeC(2)) == [2, 4]
+  @test degrees_fundamental_invariants(TypeC(3)) == [2, 4, 6]
 
   # D_n: 2, 4, ..., 2(n-1), n
-  @test degrees_fundamental_invariants(TypeD{4}) == [2, 4, 6, 4] # n=4 even: 4 twice
-  @test degrees_fundamental_invariants(TypeD{5}) == [2, 4, 6, 8, 5] # n=5 odd: once
-  @test degrees_fundamental_invariants(TypeD{6}) == [2, 4, 6, 8, 10, 6] # n=6 even
+  @test degrees_fundamental_invariants(TypeD(4)) == [2, 4, 6, 4] # n=4 even: 4 twice
+  @test degrees_fundamental_invariants(TypeD(5)) == [2, 4, 6, 8, 5] # n=5 odd: once
+  @test degrees_fundamental_invariants(TypeD(6)) == [2, 4, 6, 8, 10, 6] # n=6 even
 
   # E-series
-  @test degrees_fundamental_invariants(TypeE{6}) == [2, 5, 6, 8, 9, 12]
-  @test degrees_fundamental_invariants(TypeE{7}) == [2, 6, 8, 10, 12, 14, 18]
-  @test degrees_fundamental_invariants(TypeE{8}) == [2, 8, 12, 14, 18, 20, 24, 30]
+  @test degrees_fundamental_invariants(TypeE(6)) == [2, 5, 6, 8, 9, 12]
+  @test degrees_fundamental_invariants(TypeE(7)) == [2, 6, 8, 10, 12, 14, 18]
+  @test degrees_fundamental_invariants(TypeE(8)) == [2, 8, 12, 14, 18, 20, 24, 30]
 
   # Root operations
   α1 = simple_root(RS_A2, 1)
@@ -621,22 +687,26 @@ end
   @test α1 == α1
   @test α1 != α2
 
-  # is_positive_root
-  @test is_positive_root(RS_A2, α1)
-  @test is_positive_root(RS_A2, α1 + α2)
-  @test !is_positive_root(RS_A2, -α1)
+  @test is_positive_root(RootSpaceElem(TypeB(2), [1, 2]))
+  @test !is_root(RootSpaceElem(TypeC(2), [1, 2]))
+  @test is_root(α1)
+  @test is_root(-α1)
+  @test !is_root(2 * α1)
+  @test is_positive_root(α1)
+  @test is_positive_root(α1 + α2)
+  @test !is_positive_root(-α1)
 
   # clear_caches! must not break is_positive_root on re-use
-  RS_E6 = RootSystem(TypeE{6})
+  RS_E6 = RootSystem(TypeE(6))
   α_E6 = simple_roots(RS_E6)[1]
-  @test is_positive_root(RS_E6, α_E6)
+  @test is_positive_root(α_E6)
   clear_caches!()
   # After clearing, is_positive_root must still work (cache repopulates on demand)
-  @test is_positive_root(RS_E6, α_E6)
-  @test !is_positive_root(RS_E6, -α_E6)
+  @test is_positive_root(α_E6)
+  @test !is_positive_root(-α_E6)
   # And a fresh root system should also work
-  RS_B3 = RootSystem(TypeB{3})
-  @test is_positive_root(RS_B3, simple_roots(RS_B3)[2])
+  RS_B3 = RootSystem(TypeB(3))
+  @test is_positive_root(simple_roots(RS_B3)[2])
 
   # Compact show for RootSpaceElem
   io = IOBuffer()
@@ -652,9 +722,9 @@ end
   @test String(take!(io)) == "α1 + α2"
   show(io, 2 * α1)
   @test String(take!(io)) == "2α1"
-  show(io, RootSpaceElem(TypeA{2}, [1, -1]))
+  show(io, RootSpaceElem(TypeA(2), [1, -1]))
   @test String(take!(io)) == "α1 - α2"
-  show(io, zero(typeof(α1)))
+  show(io, zero(α1))
   @test String(take!(io)) == "0"
 end
 
@@ -662,7 +732,7 @@ end
 #  Weight lattice
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Weight lattice" begin
-  DT = TypeA{2}
+  DT = TypeA(2)
   ω1 = fundamental_weight(DT, 1)
   ω2 = fundamental_weight(DT, 2)
 
@@ -701,8 +771,8 @@ end
   @test_throws ArgumentError reflect(w, RootSpaceElem(DT, [2, 0]))
 
   # Pairing with coroots: ⟨α∨, λ⟩ = 2(α, λ)/(α, α)
-  for T in (TypeA{3}, TypeB{3}, TypeC{3}, TypeD{4}, TypeF4, TypeG2,
-    ProductDynkinType{Tuple{TypeA{1},TypeB{2}}})
+  for T in (TypeA(3), TypeB(3), TypeC(3), TypeD(4), TypeF4, TypeG2,
+    ProductDynkinType(TypeA(1), TypeB(2)))
     RS_T = RootSystem(T)
     λ = WeightLatticeElem(T, ntuple(i -> 2i - 3, rank(T)))
     for (α, c) in zip(positive_roots(RS_T), positive_coroots(RS_T))
@@ -775,16 +845,16 @@ end
   # Vector constructor: zero-padding and warn-truncation
   @testset "WeightLatticeElem vector constructor" begin
     # Exact length
-    @test WeightLatticeElem(TypeA{3}, [1, 2, 3]) == WeightLatticeElem(TypeA{3}, (1, 2, 3))
+    @test WeightLatticeElem(TypeA(3), [1, 2, 3]) == WeightLatticeElem(TypeA(3), (1, 2, 3))
     # Shorter → pad with zeros
-    @test WeightLatticeElem(TypeA{3}, [1, 2]) == WeightLatticeElem(TypeA{3}, (1, 2, 0))
-    @test WeightLatticeElem(TypeA{3}, [5]) == WeightLatticeElem(TypeA{3}, (5, 0, 0))
-    @test WeightLatticeElem(TypeA{3}, Int[]) == WeightLatticeElem(TypeA{3}, (0, 0, 0))
+    @test WeightLatticeElem(TypeA(3), [1, 2]) == WeightLatticeElem(TypeA(3), (1, 2, 0))
+    @test WeightLatticeElem(TypeA(3), [5]) == WeightLatticeElem(TypeA(3), (5, 0, 0))
+    @test WeightLatticeElem(TypeA(3), Int[]) == WeightLatticeElem(TypeA(3), (0, 0, 0))
     # Longer → truncate (with warning)
-    @test_warn r"truncating" WeightLatticeElem(TypeA{2}, [1, 2, 3]) ==
-      WeightLatticeElem(TypeA{2}, (1, 2))
-    @test_warn r"truncating" WeightLatticeElem(TypeA{2}, [7, 8, 9, 10]) ==
-      WeightLatticeElem(TypeA{2}, (7, 8))
+    @test_warn r"truncating" WeightLatticeElem(TypeA(2), [1, 2, 3]) ==
+      WeightLatticeElem(TypeA(2), (1, 2))
+    @test_warn r"truncating" WeightLatticeElem(TypeA(2), [7, 8, 9, 10]) ==
+      WeightLatticeElem(TypeA(2), (7, 8))
   end
 end
 
@@ -793,7 +863,7 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Weyl group" begin
   @testset "A2" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
     RS = root_system(W)
     s = gens(W)
     @test word(W([2, 1]; normalize=false)) == UInt8[2, 1]
@@ -806,7 +876,7 @@ end
     @test s[2] * s[2] == one(W)
 
     # Order of W(A2) = 6
-    @test weyl_order(TypeA{2}) == 6
+    @test weyl_order(TypeA(2)) == 6
 
     # Longest element
     w0 = longest_element(W)
@@ -816,7 +886,7 @@ end
     @test w0 * w0 == one(W)
 
     # Action on weights: w0(ρ) = -ρ
-    ρ = weyl_vector(TypeA{2})
+    ρ = weyl_vector(TypeA(2))
     @test ρ * w0 == -ρ
 
     # Action on roots
@@ -827,15 +897,15 @@ end
   end
 
   @testset "B2" begin
-    W = weyl_group(TypeB{2})
+    W = weyl_group(TypeB(2))
     RS = root_system(W)
     w0 = longest_element(W)
 
-    @test weyl_order(TypeB{2}) == 8
+    @test weyl_order(TypeB(2)) == 8
     @test length(w0) == n_positive_roots(RS)
     @test w0 * w0 == one(W)
 
-    ρ = weyl_vector(TypeB{2})
+    ρ = weyl_vector(TypeB(2))
     @test ρ * w0 == -ρ
   end
 
@@ -853,7 +923,7 @@ end
   end
 
   @testset "Reflections send root to -root" begin
-    for DT in [TypeA{3}, TypeB{3}, TypeD{4}]
+    for DT in [TypeA(3), TypeB(3), TypeD(4)]
       W = weyl_group(DT)
       RS = root_system(W)
       s = gens(W)
@@ -865,17 +935,17 @@ end
   end
 
   @testset "Weyl orbit" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    ω1 = fundamental_weight(TypeA(2), 1)
     orb = weyl_orbit(ω1)
     @test length(orb) == 3  # Orbit of ω1 in A2 has 3 elements
 
-    ρ = weyl_vector(TypeA{2})
+    ρ = weyl_vector(TypeA(2))
     orb_ρ = weyl_orbit(ρ)
     @test length(orb_ρ) == 6  # Regular weight, full orbit
   end
 
   @testset "Descent sets" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
     e = one(W)
     s1 = gen(W, 1)
     s2 = gen(W, 2)
@@ -890,7 +960,7 @@ end
   end
 
   @testset "Bruhat order" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
     e = one(W)
     s1 = gen(W, 1)
     s2 = gen(W, 2)
@@ -907,7 +977,7 @@ end
 
     # Elements made before and after clearing the caches still work together
     clear_caches!()
-    t1 = gen(weyl_group(TypeA{2}), 1)
+    t1 = gen(weyl_group(TypeA(2)), 1)
     @test isone(s1 * t1)
     @test bruhat_leq(s2, t1 * s2)
 
@@ -924,7 +994,7 @@ end
   end
 
   @testset "Bruhat descendants" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
     w0 = longest_element(W)
     desc = bruhat_descendants(w0)
     @test length(desc) == 2
@@ -936,11 +1006,9 @@ end
   end
 
   @testset "Right-multiplication insertion path" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
     x = W([2, 1])
-    b, pos, letter = Semisimple._explain_rmul(
-      x, UInt8(2), root_system(W).refl, rank(TypeA{2})
-    )
+    b, pos, letter = Semisimple._explain_rmul(x, UInt8(2), root_system(W).refl)
     @test (b, pos, Int(letter)) == (true, 1, 1)
 
     y = deepcopy(x)
@@ -949,7 +1017,7 @@ end
   end
 
   @testset "Parabolic coset representatives" begin
-    W = weyl_group(TypeA{2})
+    W = weyl_group(TypeA(2))
 
     # |W| = 6, |W_{\{1\}}| = 2, so |W/W_{\{1\}}| = 3
     reps_right = right_coset_reps(W, [1])
@@ -972,36 +1040,36 @@ end
 @testset "Dimension formula" begin
   # A1: dim V(nomega1) = n+1
   for n in 1:10
-    hw = WeightLatticeElem(TypeA{1}, [n])
+    hw = WeightLatticeElem(TypeA(1), [n])
     @test degree(hw) == n + 1
   end
 
   # A2: dim V(ω1) = 3 (standard rep)
-  @test degree(fundamental_weight(TypeA{2}, 1)) == 3
+  @test degree(fundamental_weight(TypeA(2), 1)) == 3
 
   # A2: dim V(ω2) = 3 (dual standard rep)
-  @test degree(fundamental_weight(TypeA{2}, 2)) == 3
+  @test degree(fundamental_weight(TypeA(2), 2)) == 3
 
   # A2: dim V(ω1 + ω2) = 8 (adjoint rep)
-  @test degree(WeightLatticeElem(TypeA{2}, [1, 1])) == 8
+  @test degree(WeightLatticeElem(TypeA(2), [1, 1])) == 8
 
   # A3: dim V(ω1) = 4
-  @test degree(fundamental_weight(TypeA{3}, 1)) == 4
+  @test degree(fundamental_weight(TypeA(3), 1)) == 4
 
   # A3: dim V(ω2) = 6 (exterior square)
-  @test degree(fundamental_weight(TypeA{3}, 2)) == 6
+  @test degree(fundamental_weight(TypeA(3), 2)) == 6
 
   # B2: dim V(ω1) = 5 (standard rep of SO(5))
-  @test degree(fundamental_weight(TypeB{2}, 1)) == 5
+  @test degree(fundamental_weight(TypeB(2), 1)) == 5
 
   # B2: dim V(ω2) = 4 (spin rep)
-  @test degree(fundamental_weight(TypeB{2}, 2)) == 4
+  @test degree(fundamental_weight(TypeB(2), 2)) == 4
 
   # B3: dim V(ω1) = 7 (standard rep of SO(7))
-  @test degree(fundamental_weight(TypeB{3}, 1)) == 7
+  @test degree(fundamental_weight(TypeB(3), 1)) == 7
 
   # C2: dim V(ω1) = 4 (standard rep of Sp(4))
-  @test degree(fundamental_weight(TypeC{2}, 1)) == 4
+  @test degree(fundamental_weight(TypeC(2), 1)) == 4
 
   # G2: dim V(ω1) = 7 (standard rep)
   @test degree(fundamental_weight(TypeG2, 1)) == 7
@@ -1010,27 +1078,24 @@ end
   @test degree(fundamental_weight(TypeG2, 2)) == 14
 
   # D4: dim V(ω1) = 8 (standard rep of SO(8))
-  @test degree(fundamental_weight(TypeD{4}, 1)) == 8
+  @test degree(fundamental_weight(TypeD(4), 1)) == 8
 
   # Higher-rank cached Weyl-dimension data still uses the same public formula.
-  @test degree(fundamental_weight(TypeA{10}, 1)) == 11
-  @test degree(fundamental_weight(TypeA{17}, 1)) == 18
+  @test degree(fundamental_weight(TypeA(10), 1)) == 11
+  @test degree(fundamental_weight(TypeA(17), 1)) == 18
 
   # E8: all fundamental representations
   @testset "E8 fundamental representations" begin
     expected_dims = [3875, 147250, 6696000, 6899079264,
       146325270, 2450240, 30380, 248]
     for (i, expected) in enumerate(expected_dims)
-      @test degree(fundamental_weight(TypeE{8}, i)) == expected
+      @test degree(fundamental_weight(TypeE(8), i)) == expected
     end
   end
 
   # E8: high-dimensional representation 3ω3 + 5ω8
-  @test degree(WeightLatticeElem(TypeE{8}, [0, 0, 3, 0, 0, 0, 0, 5])) ==
+  @test degree(WeightLatticeElem(TypeE(8), [0, 0, 3, 0, 0, 0, 0, 5])) ==
     big"18190674254761844256000000"
-
-  # Synonyms
-  @test weyl_dimension(fundamental_weight(TypeA{2}, 1)) == 3
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -1038,21 +1103,21 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Dominant weights" begin
   # A2, hw = ω1 + ω2: adjoint rep has 2 dominant weights
-  hw = WeightLatticeElem(TypeA{2}, [1, 1])
+  hw = WeightLatticeElem(TypeA(2), [1, 1])
   dw = dominant_weights(hw)
   @test length(dw) == 2
   @test hw in dw
-  @test WeightLatticeElem(TypeA{2}, [0, 0]) in dw
+  @test WeightLatticeElem(TypeA(2), [0, 0]) in dw
 
   # A1, hw = 3ω1: dominant weights are 3ω, ω
-  hw1 = WeightLatticeElem(TypeA{1}, [3])
+  hw1 = WeightLatticeElem(TypeA(1), [3])
   dw1 = dominant_weights(hw1)
   @test length(dw1) == 2
-  @test WeightLatticeElem(TypeA{1}, [3]) in dw1
-  @test WeightLatticeElem(TypeA{1}, [1]) in dw1
+  @test WeightLatticeElem(TypeA(1), [3]) in dw1
+  @test WeightLatticeElem(TypeA(1), [1]) in dw1
 
   # sorted by the height of hw - μ, starting from hw itself
-  for (DT, v) in [(TypeC{3}, [1, 1, 1]), (TypeG2, [2, 2]), (TypeE{6}, [1, 0, 1, 0, 0, 1])]
+  for (DT, v) in [(TypeC(3), [1, 1, 1]), (TypeG2, [2, 2]), (TypeE(6), [1, 0, 1, 0, 0, 1])]
     hw = WeightLatticeElem(DT, v)
     dw = dominant_weights(hw)
     heights = [sum(cartan_matrix_inverse(DT) * (hw - μ).vec) for μ in dw]
@@ -1066,41 +1131,41 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Singularity" begin
   # ρ is strictly dominant → regular
-  @test !is_singular(weyl_vector(TypeA{2}))
-  @test !is_singular(weyl_vector(TypeB{3}))
+  @test !is_singular(weyl_vector(TypeA(2)))
+  @test !is_singular(weyl_vector(TypeB(3)))
   @test !is_singular(weyl_vector(TypeG2))
 
   # The zero weight is singular
-  @test is_singular(WeightLatticeElem(TypeA{2}, [0, 0]))
+  @test is_singular(WeightLatticeElem(TypeA(2), [0, 0]))
 
   # A weight with one zero coordinate
-  @test is_singular(WeightLatticeElem(TypeA{2}, [1, 0]))
-  @test is_singular(WeightLatticeElem(TypeA{2}, [0, 1]))
+  @test is_singular(WeightLatticeElem(TypeA(2), [1, 0]))
+  @test is_singular(WeightLatticeElem(TypeA(2), [0, 1]))
 
   # Strictly dominant → regular
-  @test !is_singular(WeightLatticeElem(TypeA{2}, [1, 1]))
-  @test !is_singular(WeightLatticeElem(TypeA{2}, [3, 5]))
+  @test !is_singular(WeightLatticeElem(TypeA(2), [1, 1]))
+  @test !is_singular(WeightLatticeElem(TypeA(2), [3, 5]))
 
   # Non-dominant but conjugate to a singular weight
-  @test is_singular(WeightLatticeElem(TypeA{2}, [-1, 1]))  # → [1, 0]
+  @test is_singular(WeightLatticeElem(TypeA(2), [-1, 1]))  # → [1, 0]
 
   # Non-dominant but conjugate to a regular weight
-  @test !is_singular(WeightLatticeElem(TypeA{2}, [-1, 3])) # → [1, 2] or similar
+  @test !is_singular(WeightLatticeElem(TypeA(2), [-1, 3])) # → [1, 2] or similar
 end
 
 @testset "dot_reduce" begin
-  zero_A2 = WeightLatticeElem(TypeA{2}, [0, 0])
-  @test Semisimple.dot_reduce(fundamental_weight(TypeA{2}, 1)) ==
-    (1, fundamental_weight(TypeA{2}, 1))
-  @test Semisimple.dot_reduce(WeightLatticeElem(TypeA{2}, [-2, 1])) == (-1, zero_A2)
-  @test Semisimple.dot_reduce(WeightLatticeElem(TypeA{2}, [-1, 0])) == (0, zero_A2)
+  zero_A2 = WeightLatticeElem(TypeA(2), [0, 0])
+  @test Semisimple.dot_reduce(fundamental_weight(TypeA(2), 1)) ==
+    (1, fundamental_weight(TypeA(2), 1))
+  @test Semisimple.dot_reduce(WeightLatticeElem(TypeA(2), [-2, 1])) == (-1, zero_A2)
+  @test Semisimple.dot_reduce(WeightLatticeElem(TypeA(2), [-1, 0])) == (0, zero_A2)
 
-  zero_B2 = WeightLatticeElem(TypeB{2}, [0, 0])
-  @test Semisimple.dot_reduce(fundamental_weight(TypeB{2}, 1)) ==
-    (1, fundamental_weight(TypeB{2}, 1))
-  @test Semisimple.dot_reduce(WeightLatticeElem(TypeB{2}, [2, -2])) ==
-    (-1, fundamental_weight(TypeB{2}, 1))
-  @test Semisimple.dot_reduce(WeightLatticeElem(TypeB{2}, [0, -2])) == (0, zero_B2)
+  zero_B2 = WeightLatticeElem(TypeB(2), [0, 0])
+  @test Semisimple.dot_reduce(fundamental_weight(TypeB(2), 1)) ==
+    (1, fundamental_weight(TypeB(2), 1))
+  @test Semisimple.dot_reduce(WeightLatticeElem(TypeB(2), [2, -2])) ==
+    (-1, fundamental_weight(TypeB(2), 1))
+  @test Semisimple.dot_reduce(WeightLatticeElem(TypeB(2), [0, -2])) == (0, zero_B2)
 
   zero_G2 = WeightLatticeElem(TypeG2, [0, 0])
   @test Semisimple.dot_reduce(fundamental_weight(TypeG2, 1)) ==
@@ -1114,9 +1179,9 @@ end
   # ── A2 ──────────────────────────────────────────────────────────────
   # Dominant weight: degree 0, representation is itself
   @testset "A2" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
-    ρ = weyl_vector(TypeA{2})
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
+    ρ = weyl_vector(TypeA(2))
 
     # ω1 is dominant: H⁰ = V(ω1), dim = 3
     result = _borel_weil_bott(ω1)
@@ -1136,51 +1201,51 @@ end
     @test _borel_weil_bott(-ρ) === nothing
 
     # λ = [-2, 1]: λ+ρ = [-1, 2], s1 gives [1, 1], d=1, μ = [0, 0]
-    λ = WeightLatticeElem(TypeA{2}, [-2, 1])
+    λ = WeightLatticeElem(TypeA(2), [-2, 1])
     result = _borel_weil_bott(λ)
     @test result !== nothing
     d, μ = result
     @test d == 1
-    @test μ == WeightLatticeElem(TypeA{2}, [0, 0])  # trivial rep
+    @test μ == WeightLatticeElem(TypeA(2), [0, 0])  # trivial rep
 
     # λ = [-3, 3]: λ+ρ = [-2, 4], s1 gives [2, 2], d=1, μ = [1, 1]
-    λ = WeightLatticeElem(TypeA{2}, [-3, 3])
+    λ = WeightLatticeElem(TypeA(2), [-3, 3])
     result = _borel_weil_bott(λ)
     @test result !== nothing
     d, μ = result
     @test d == 1
-    @test μ == WeightLatticeElem(TypeA{2}, [1, 1])  # adjoint rep
+    @test μ == WeightLatticeElem(TypeA(2), [1, 1])  # adjoint rep
 
     # λ = [-3, 1]: λ+ρ = [-2, 2], conjugates to singular weight [2, 0]
-    @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-3, 1])) === nothing
+    @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [-3, 1])) === nothing
   end
 
   # ── A1 ──────────────────────────────────────────────────────────────
   @testset "A1" begin
     # nomega1 dominant: degree 0, result is nomega1
     for n in 0:5
-      result = _borel_weil_bott(WeightLatticeElem(TypeA{1}, [n]))
+      result = _borel_weil_bott(WeightLatticeElem(TypeA(1), [n]))
       @test result !== nothing
       d, μ = result
       @test d == 0
-      @test μ == WeightLatticeElem(TypeA{1}, [n])
+      @test μ == WeightLatticeElem(TypeA(1), [n])
     end
 
     # λ = -1: λ+ρ = 0, singular
-    @test _borel_weil_bott(WeightLatticeElem(TypeA{1}, [-1])) === nothing
+    @test _borel_weil_bott(WeightLatticeElem(TypeA(1), [-1])) === nothing
 
     # λ = -3: λ+ρ = -2, s1 → 2, dominant, d=1, μ = 2-1 = 1
-    result = _borel_weil_bott(WeightLatticeElem(TypeA{1}, [-3]))
+    result = _borel_weil_bott(WeightLatticeElem(TypeA(1), [-3]))
     @test result !== nothing
     d, μ = result
     @test d == 1
-    @test μ == WeightLatticeElem(TypeA{1}, [1])
+    @test μ == WeightLatticeElem(TypeA(1), [1])
   end
 
   # ── B2 ──────────────────────────────────────────────────────────────
   @testset "B2" begin
     # Dominant weight: degree 0
-    ω1 = fundamental_weight(TypeB{2}, 1)
+    ω1 = fundamental_weight(TypeB(2), 1)
     result = _borel_weil_bott(ω1)
     @test result !== nothing
     d, μ = result
@@ -1190,7 +1255,7 @@ end
 
   # ── Consistency: degree 0 ⟺ dominant ────────────────────────────────
   @testset "Degree 0 iff dominant" begin
-    for DT in [TypeA{2}, TypeB{2}, TypeG2]
+    for DT in [TypeA(2), TypeB(2), TypeG2]
       R = rank(DT)
       for i in 1:R
         ωi = fundamental_weight(DT, i)
@@ -1204,7 +1269,7 @@ end
   end
   # ── E8 example ──────────────────────────────────────────────────────────────────────────
   @testset "E8" begin
-    λ = WeightLatticeElem(TypeE{8}, [-5, 3, -2, -3, 5, -8, 2, 1])
+    λ = WeightLatticeElem(TypeE(8), [-5, 3, -2, -3, 5, -8, 2, 1])
     # λ+ρ conjugates to a singular weight, so all cohomology vanishes
     @test _borel_weil_bott(λ) === nothing
   end
@@ -1219,10 +1284,10 @@ end
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Levi-restricted fold" begin
   CASES = [
-    (TypeA{3}, (1, 2, 3)), (TypeA{3}, (2, 3)), (TypeA{3}, (1, 3)), (TypeA{3}, (2,)),
-    (TypeA{4}, (1, 2, 4)), (TypeB{3}, (2, 3)), (TypeB{4}, (1, 3, 4)),
-    (TypeC{3}, (1, 2)), (TypeD{4}, (2, 3, 4)), (TypeD{5}, (1, 2, 4)),
-    (TypeG2, (2,)), (TypeF4, (2, 3, 4)), (TypeE{6}, (2, 4, 5)),
+    (TypeA(3), (1, 2, 3)), (TypeA(3), (2, 3)), (TypeA(3), (1, 3)), (TypeA(3), (2,)),
+    (TypeA(4), (1, 2, 4)), (TypeB(3), (2, 3)), (TypeB(4), (1, 3, 4)),
+    (TypeC(3), (1, 2)), (TypeD(4), (2, 3, 4)), (TypeD(5), (1, 2, 4)),
+    (TypeG2, (2,)), (TypeF4, (2, 3, 4)), (TypeE(6), (2, 4, 5)),
   ]
   COORDS = [-3, -1, 0, 1, 4]
 
@@ -1270,7 +1335,7 @@ end
 end
 
 @testset "Levi-restricted fold: node argument" begin
-  λ = WeightLatticeElem(TypeA{3}, [-1, 2, -1])
+  λ = WeightLatticeElem(TypeA(3), [-1, 2, -1])
 
   # Any container of node indices works, since membership is all that is asked
   # of it.
@@ -1314,9 +1379,9 @@ end
   # is the same, and the output weight restricts to the sub-diagram output.  Note
   # ρ_G is the correct shift on both sides, since ρ_G - ρ_S is W_S-invariant.
   @testset "$DT restricted to $S" for (DT, S) in
-                                      [(TypeA{3}, (1, 3)), (TypeA{4}, (2, 3, 4)),
-    (TypeB{3}, (1, 2)), (TypeC{3}, (2, 3)),
-    (TypeD{4}, (1, 3, 4)), (TypeF4, (1, 2))]
+                                      [(TypeA(3), (1, 3)), (TypeA(4), (2, 3, 4)),
+    (TypeB(3), (1, 2)), (TypeC(3), (2, 3)),
+    (TypeD(4), (1, 3, 4)), (TypeF4, (1, 2))]
     R = rank(DT)
     LT, ord = sub_dynkin_type_with_ordering(DT, S)
     ρ, ρ_S = weyl_vector(DT), weyl_vector(LT)
@@ -1345,8 +1410,8 @@ end
   # is_singular is the vanishing criterion, so it must agree with _borel_weil_bott
   # on exactly when nothing survives.
   @testset "is_singular restricted: $DT / $S" for (DT, S) in
-                                                  [(TypeA{3}, (1, 3)), (TypeB{3}, (2, 3)),
-    (TypeC{3}, (1, 2)), (TypeD{4}, (2, 3, 4)),
+                                                  [(TypeA(3), (1, 3)), (TypeB(3), (2, 3)),
+    (TypeC(3), (1, 2)), (TypeD(4), (2, 3, 4)),
     (TypeG2, (1,))]
     R = rank(DT)
     ρ = weyl_vector(DT)
@@ -1375,44 +1440,44 @@ end
 
   # A weight that is regular for the whole group but singular for a subsystem,
   # and one that is singular for the whole group but regular for a subsystem.
-  @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-2, 1])) ==
-    (1, WeightLatticeElem(TypeA{2}))
-  @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-2, 1]), (2,)) ==
-    (0, WeightLatticeElem(TypeA{2}, [-2, 1]))
-  @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [0, -1])) === nothing
-  @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [0, -1]), (1,)) ==
-    (0, WeightLatticeElem(TypeA{2}, [0, -1]))
+  @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [-2, 1])) ==
+    (1, WeightLatticeElem(TypeA(2)))
+  @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [-2, 1]), (2,)) ==
+    (0, WeightLatticeElem(TypeA(2), [-2, 1]))
+  @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [0, -1])) === nothing
+  @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [0, -1]), (1,)) ==
+    (0, WeightLatticeElem(TypeA(2), [0, -1]))
 
   # No nodes to reflect in: nothing can be singular and nothing moves.
-  @test _borel_weil_bott(WeightLatticeElem(TypeA{2}, [-5, -5]), ()) ==
-    (0, WeightLatticeElem(TypeA{2}, [-5, -5]))
+  @test _borel_weil_bott(WeightLatticeElem(TypeA(2), [-5, -5]), ()) ==
+    (0, WeightLatticeElem(TypeA(2), [-5, -5]))
 end
 
 # ═══════════════════════════════════════════════════════════════════════
-#  StaticArrays: verify types are compile-time static
+#  Dense array storage
 # ═══════════════════════════════════════════════════════════════════════
-@testset "Static type system" begin
-  # Cartan matrices are SMatrix
-  C = cartan_matrix(TypeA{3})
-  @test C isa SMatrix{3,3,Int}
+@testset "Dense array storage" begin
+  # Cartan matrices are dense
+  C = cartan_matrix(TypeA(3))
+  @test C isa Matrix{Int}
 
-  C2 = cartan_matrix(ProductDynkinType{Tuple{TypeA{2},TypeB{3}}})
-  @test C2 isa SMatrix{5,5,Int}
+  C2 = cartan_matrix(ProductDynkinType(TypeA(2), TypeB(3)))
+  @test C2 isa Matrix{Int}
 
-  # Weights and roots use SVector
-  w = fundamental_weight(TypeA{3}, 1)
-  @test coefficients(w) isa SVector{3,Int}
+  # Weights and roots use ordinary vectors
+  w = fundamental_weight(TypeA(3), 1)
+  @test coefficients(w) isa Vector{Int}
 
-  RS = RootSystem(TypeA{3})
+  RS = RootSystem(TypeA(3))
   α = simple_root(RS, 1)
-  @test coefficients(α) isa SVector{3,Int}
+  @test coefficients(α) isa Vector{Int}
 end
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Product types
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Product types" begin
-  PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+  PT = ProductDynkinType(TypeA(2), TypeB(3))
 
   @test rank(PT) == 5
   @test n_positive_roots(PT) == 3 + 9  # A2 has 3, B3 has 9
@@ -1423,8 +1488,8 @@ end
 
   # Cartan matrix is block diagonal
   C = cartan_matrix(PT)
-  @test C[1:2, 1:2] == cartan_matrix(TypeA{2})
-  @test C[3:5, 3:5] == cartan_matrix(TypeB{3})
+  @test C[1:2, 1:2] == cartan_matrix(TypeA(2))
+  @test C[3:5, 3:5] == cartan_matrix(TypeB(3))
 
   # Weyl group of product
   @test weyl_order(PT) == factorial(BigInt(3)) * factorial(BigInt(3)) * BigInt(2)^3
@@ -1436,10 +1501,10 @@ end
 @testset "Characters" begin
   @testset "Dual weights are -w₀(λ)" begin
     for DT in (
-      TypeA{1}, TypeA{2}, TypeA{5}, TypeB{2}, TypeB{3}, TypeC{3}, TypeC{4}, TypeD{3},
-      TypeD{4}, TypeD{5}, TypeD{6}, TypeD{7}, TypeE{6}, TypeE{7}, TypeE{8}, TypeF4, TypeG2,
-      TypeA{17}, ProductDynkinType{Tuple{TypeA{3},TypeB{2},TypeE{6}}},
-      ProductDynkinType{Tuple{TypeD{5},TypeA{2}}},
+      TypeA(1), TypeA(2), TypeA(5), TypeB(2), TypeB(3), TypeC(3), TypeC(4), TypeD(3),
+      TypeD(4), TypeD(5), TypeD(6), TypeD(7), TypeE(6), TypeE(7), TypeE(8), TypeF4, TypeG2,
+      TypeA(17), ProductDynkinType(TypeA(3), TypeB(2), TypeE(6)),
+      ProductDynkinType(TypeD(5), TypeA(2)),
     )
       w0 = longest_element(weyl_group(DT))
       λ = WeightLatticeElem(DT, collect(1:rank(DT)))
@@ -1450,8 +1515,8 @@ end
 
   # ─── WeylCharacter basics ─────────────────────────────────────
   @testset "WeylCharacter basics" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     V1 = WeylCharacter(ω1)
     V2 = WeylCharacter(ω2)
 
@@ -1459,11 +1524,11 @@ end
     @test is_irreducible(V1)
     @test highest_weight(V1) == ω1
     @test !iszero(V1)
-    @test iszero(WeylCharacter(TypeA{2}))
+    @test iszero(WeylCharacter(TypeA(2)))
 
     # Arithmetic
     @test V1 + V2 == V2 + V1
-    @test V1 - V1 == WeylCharacter(TypeA{2})
+    @test V1 - V1 == WeylCharacter(TypeA(2))
     @test 2 * V1 == V1 + V1
     @test is_effective(V1 + V2)
     @test !is_irreducible(V1 + V2)
@@ -1471,8 +1536,8 @@ end
 
   # ─── add! and addmul! ────────────────────────────────────────
   @testset "add! and addmul!" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
 
     # add! is equivalent to +
     V = WeylCharacter(ω1)
@@ -1487,7 +1552,7 @@ end
     @test iszero(V2)
 
     # addmul! basic
-    V3 = WeylCharacter(TypeA{2})
+    V3 = WeylCharacter(TypeA(2))
     addmul!(V3, WeylCharacter(ω1), 5)
     @test V3 == 5 * WeylCharacter(ω1)
 
@@ -1511,13 +1576,13 @@ end
   end
 
   @testset "Coefficient overflow throws" begin
-    V = WeylCharacter(fundamental_weight(TypeA{1}, 1))
+    V = WeylCharacter(fundamental_weight(TypeA(1), 1))
     @test degree(V^60) == big(2)^60
     @test_throws OverflowError V^80
     @test_throws OverflowError (2^40 * V) * (2^40 * V)
 
     M = typemax(Int) * V
-    @test M - M == WeylCharacter(TypeA{1})
+    @test M - M == WeylCharacter(TypeA(1))
     @test_throws OverflowError M + V
     @test_throws OverflowError -M - 2V
     @test_throws OverflowError 2M
@@ -1529,21 +1594,21 @@ end
   # ─── Dominant character ─────────────────────────────────────────
   @testset "Dominant character" begin
     # A2 standard: V(ω1) has dim 3, only 1 dominant weight (ω1 itself)
-    dc = dominant_character(fundamental_weight(TypeA{2}, 1))
+    dc = dominant_character(fundamental_weight(TypeA(2), 1))
     @test length(dc) == 1
     @test dc[SVector(1, 0)] == 1
 
     # A2 adjoint: V(ω1+ω2) has dim 8, dominant weights are ω1+ω2 and 0
     dc_adj = dominant_character(
-      fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2)
+      fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2)
     )
     @test length(dc_adj) == 2
     @test dc_adj[SVector(1, 1)] == 1  # highest weight
     @test dc_adj[SVector(0, 0)] == 2  # zero weight mult 2
 
     # Consistency: sum over Weyl orbits = full character dimension
-    for (DT, i) in [(TypeA{3}, 1), (TypeB{3}, 3), (TypeC{3}, 1),
-      (TypeD{4}, 1), (TypeG2, 1), (TypeF4, 4)]
+    for (DT, i) in [(TypeA(3), 1), (TypeB(3), 3), (TypeC(3), 1),
+      (TypeD(4), 1), (TypeG2, 1), (TypeF4, 4)]
       λ = fundamental_weight(DT, i)
       dc = dominant_character(λ)
       full = freudenthal_formula(λ)
@@ -1557,15 +1622,15 @@ end
     end
 
     # E8 adjoint: V(ω8) dim 248
-    dc_e8 = dominant_character(fundamental_weight(TypeE{8}, 8))
+    dc_e8 = dominant_character(fundamental_weight(TypeE(8), 8))
     @test dc_e8[SVector(0, 0, 0, 0, 0, 0, 0, 1)] == 1  # highest weight
     @test haskey(dc_e8, SVector(0, 0, 0, 0, 0, 0, 0, 0))  # zero weight
 
     # Caching: repeated calls should reuse the cached value without relying
     # on Dict object identity.
-    clear_all_caches!()
+    clear_caches!()
     info0 = cache_info()
-    λ = fundamental_weight(TypeA{3}, 1)
+    λ = fundamental_weight(TypeA(3), 1)
     dc1 = dominant_character(λ)
     info1 = cache_info()
     dc2 = dominant_character(λ)
@@ -1575,7 +1640,7 @@ end
     @test info2.dominant_character.length == info1.dominant_character.length
 
     # Higher weight: A3 V(ρ) dim 20
-    ρ = weyl_vector(TypeA{3})
+    ρ = weyl_vector(TypeA(3))
     dc_rho = dominant_character(ρ)
     full_rho = freudenthal_formula(ρ)
     for (μ_vec, m) in dc_rho
@@ -1586,7 +1651,7 @@ end
     # `DomainError("non-integer multiplicity")` because the Freudenthal inner
     # sum overflowed Int64. The recursion now uses BigInt internally; intermediate
     # multiplicities here genuinely exceed typemax(Int64).
-    ρ_e8 = weyl_vector(TypeE{8})
+    ρ_e8 = weyl_vector(TypeE(8))
     dc_e8_rho = dominant_character(ρ_e8)
     @test eltype(values(dc_e8_rho)) === BigInt
     @test dc_e8_rho[SVector(1, 1, 1, 1, 1, 1, 1, 1)] == 1  # highest weight, mult 1
@@ -1597,42 +1662,42 @@ end
   # ─── Freudenthal formula: simply-laced ───────────────────────────
   @testset "Freudenthal (simply-laced)" begin
     # A2 standard: dim 3
-    m = freudenthal_formula(fundamental_weight(TypeA{2}, 1))
+    m = freudenthal_formula(fundamental_weight(TypeA(2), 1))
     @test sum(values(m)) == 3
     @test all(v == 1 for v in values(m))  # all multiplicities 1
 
     # A2 adjoint: dim 8, with zero weight multiplicity 2
     m_adj = freudenthal_formula(
-      fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2)
+      fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2)
     )
     @test sum(values(m_adj)) == 8
     @test m_adj[SVector(0, 0)] == 2  # zero weight has multiplicity 2
 
     # D4 fundamental: dim 8
-    m_d4 = freudenthal_formula(fundamental_weight(TypeD{4}, 1))
+    m_d4 = freudenthal_formula(fundamental_weight(TypeD(4), 1))
     @test sum(values(m_d4)) == 8
 
     # E6 fundamental ω1: dim 27
-    m_e6 = freudenthal_formula(fundamental_weight(TypeE{6}, 1))
+    m_e6 = freudenthal_formula(fundamental_weight(TypeE(6), 1))
     @test sum(values(m_e6)) == 27
 
     # E8 fundamental ω8: dim 248
-    m_e8 = freudenthal_formula(fundamental_weight(TypeE{8}, 8))
+    m_e8 = freudenthal_formula(fundamental_weight(TypeE(8), 8))
     @test sum(values(m_e8)) == 248
   end
 
   # ─── Freudenthal formula: non-simply-laced ───────────────────────
   @testset "Freudenthal (non-simply-laced)" begin
     # B2: std (dim 5), spin (dim 4)
-    @test sum(values(freudenthal_formula(fundamental_weight(TypeB{2}, 1)))) == 5
-    @test sum(values(freudenthal_formula(fundamental_weight(TypeB{2}, 2)))) == 4
+    @test sum(values(freudenthal_formula(fundamental_weight(TypeB(2), 1)))) == 5
+    @test sum(values(freudenthal_formula(fundamental_weight(TypeB(2), 2)))) == 4
 
     # B3: std (dim 7), spin (dim 8)
-    @test sum(values(freudenthal_formula(fundamental_weight(TypeB{3}, 1)))) == 7
-    @test sum(values(freudenthal_formula(fundamental_weight(TypeB{3}, 3)))) == 8
+    @test sum(values(freudenthal_formula(fundamental_weight(TypeB(3), 1)))) == 7
+    @test sum(values(freudenthal_formula(fundamental_weight(TypeB(3), 3)))) == 8
 
     # C3: std (dim 6)
-    @test sum(values(freudenthal_formula(fundamental_weight(TypeC{3}, 1)))) == 6
+    @test sum(values(freudenthal_formula(fundamental_weight(TypeC(3), 1)))) == 6
 
     # G2: 7-dim and 14-dim
     @test sum(values(freudenthal_formula(fundamental_weight(TypeG2, 1)))) == 7
@@ -1645,7 +1710,7 @@ end
 
   @testset "Freudenthal beyond Int" begin
     # dim V(ρ) = 2^63 for E₇, so the recursion has to run in BigInt
-    DT = TypeE{7}
+    DT = TypeE(7)
     ρ = weyl_vector(DT)
     @test degree(ρ) == big(2)^63
     orbit_size(ν) = begin
@@ -1659,8 +1724,8 @@ end
   # ─── Tensor products ─────────────────────────────────────────────
   @testset "Tensor products" begin
     # A2: V(ω1) ⊗ V(ω1) = V(2ω1) + V(ω2)
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     V1 = WeylCharacter(ω1)
     tp = V1 * V1
     @test tp == WeylCharacter(2 * ω1) + WeylCharacter(ω2)
@@ -1669,16 +1734,16 @@ end
     tp2 = V1 * WeylCharacter(ω2)
     @test tp2 ==
       WeylCharacter(ω1 + ω2) +
-          WeylCharacter(WeightLatticeElem(TypeA{2}, SVector(0, 0)))
+          WeylCharacter(WeightLatticeElem(TypeA(2), SVector(0, 0)))
 
     # B2: V(ω1) ⊗ V(ω1) = V(2ω1) + V(ω2) + V(0) (dims: 25 = 14+10+1)
-    ω1_b = fundamental_weight(TypeB{2}, 1)
-    ω2_b = fundamental_weight(TypeB{2}, 2)
+    ω1_b = fundamental_weight(TypeB(2), 1)
+    ω2_b = fundamental_weight(TypeB(2), 2)
     tp_b = WeylCharacter(ω1_b) * WeylCharacter(ω1_b)
     @test tp_b ==
       WeylCharacter(2 * ω1_b) +
-          WeylCharacter(WeightLatticeElem(TypeB{2}, SVector(0, 2))) +
-          WeylCharacter(WeightLatticeElem(TypeB{2}, SVector(0, 0)))
+          WeylCharacter(WeightLatticeElem(TypeB(2), SVector(0, 2))) +
+          WeylCharacter(WeightLatticeElem(TypeB(2), SVector(0, 0)))
 
     # Dimension check: tensor product preserves dimension
     @test sum(degree(k) * v for (k, v) in tp.terms) == 9
@@ -1690,7 +1755,7 @@ end
     virtual = WeylCharacter(ω1) - WeylCharacter(ω2)
     @test !is_effective(virtual)
     tp_virt = virtual * WeylCharacter(ω1)
-    z = WeightLatticeElem(TypeA{2}, SVector(0, 0))
+    z = WeightLatticeElem(TypeA(2), SVector(0, 0))
     expected_virt =
       WeylCharacter(2 * ω1) + WeylCharacter(ω2) - WeylCharacter(ω1 + ω2) -
       WeylCharacter(z)
@@ -1703,10 +1768,10 @@ end
 
   @testset "Brauer–Klimyk accumulator types" begin
     for (DT, λ, μ) in (
-      (TypeB{4}, [1, 0, 1, 0], [1, 1, 1, 1]),
+      (TypeB(4), [1, 0, 1, 0], [1, 1, 1, 1]),
       (TypeG2, [2, 1], [3, 0]),
-      (TypeE{8}, [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1]),
-      (ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}, [1, 1, 0, 1], [2, 0, 1, 1]),
+      (TypeE(8), [0, 0, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 1]),
+      (ProductDynkinType(TypeA(2), TypeB(2)), [1, 1, 0, 1], [2, 0, 1, 1]),
     )
       dc = dominant_character(WeightLatticeElem(DT, λ))
       μ = WeightLatticeElem(DT, μ)
@@ -1738,15 +1803,15 @@ end
     end
 
     # A1: simplest case
-    ω1_a1 = fundamental_weight(TypeA{1}, 1)
+    ω1_a1 = fundamental_weight(TypeA(1), 1)
     @test lr_tensor_product(ω1_a1, ω1_a1) == bk_tensor(ω1_a1, ω1_a1)
     @test lr_tensor_product(2ω1_a1, ω1_a1) == bk_tensor(2ω1_a1, ω1_a1)
     @test lr_tensor_product(3ω1_a1, 2ω1_a1) == bk_tensor(3ω1_a1, 2ω1_a1)
 
     # A2: comprehensive tests
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
-    z = WeightLatticeElem(TypeA{2}, SVector(0, 0))
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
+    z = WeightLatticeElem(TypeA(2), SVector(0, 0))
 
     @test lr_tensor_product(ω1, ω1) == WeylCharacter(2ω1) + WeylCharacter(ω2)
     @test lr_tensor_product(ω1, ω2) == WeylCharacter(ω1 + ω2) + WeylCharacter(z)
@@ -1765,7 +1830,7 @@ end
     @test lr_tensor_product(z, z) == WeylCharacter(z)
 
     # A3: tests
-    ω = [fundamental_weight(TypeA{3}, i) for i in 1:3]
+    ω = [fundamental_weight(TypeA(3), i) for i in 1:3]
     @test lr_tensor_product(ω[1], ω[1]) == bk_tensor(ω[1], ω[1])
     @test lr_tensor_product(ω[1], ω[2]) == bk_tensor(ω[1], ω[2])
     @test lr_tensor_product(ω[1], ω[3]) == bk_tensor(ω[1], ω[3])
@@ -1777,14 +1842,14 @@ end
     @test lr_tensor_product(2ω[1], 2ω[1]) == bk_tensor(2ω[1], 2ω[1])
 
     # A4: tests
-    ω4 = [fundamental_weight(TypeA{4}, i) for i in 1:4]
+    ω4 = [fundamental_weight(TypeA(4), i) for i in 1:4]
     @test lr_tensor_product(ω4[1], ω4[1]) == bk_tensor(ω4[1], ω4[1])
     @test lr_tensor_product(ω4[1], ω4[4]) == bk_tensor(ω4[1], ω4[4])
     @test lr_tensor_product(ω4[2], ω4[2]) == bk_tensor(ω4[2], ω4[2])
     @test lr_tensor_product(ω4[2], ω4[3]) == bk_tensor(ω4[2], ω4[3])
 
     # A5: tests
-    ω5 = [fundamental_weight(TypeA{5}, i) for i in 1:5]
+    ω5 = [fundamental_weight(TypeA(5), i) for i in 1:5]
     @test lr_tensor_product(ω5[1], ω5[1]) == bk_tensor(ω5[1], ω5[1])
     @test lr_tensor_product(ω5[1], ω5[5]) == bk_tensor(ω5[1], ω5[5])
     @test lr_tensor_product(ω5[2], ω5[2]) == bk_tensor(ω5[2], ω5[2])
@@ -1792,7 +1857,7 @@ end
     @test lr_tensor_product(2ω5[1], 2ω5[1]) == bk_tensor(2ω5[1], 2ω5[1])
 
     # A7: higher rank
-    ω7 = [fundamental_weight(TypeA{7}, i) for i in 1:7]
+    ω7 = [fundamental_weight(TypeA(7), i) for i in 1:7]
     @test lr_tensor_product(ω7[1], ω7[1]) == bk_tensor(ω7[1], ω7[1])
     @test lr_tensor_product(ω7[1], ω7[7]) == bk_tensor(ω7[1], ω7[7])
     @test lr_tensor_product(ω7[2], ω7[2]) == bk_tensor(ω7[2], ω7[2])
@@ -1827,7 +1892,7 @@ end
     @test Semisimple._lr_coefficients([2, 1, 0], [2, 1, 0], 3, 5) === nothing
 
     # tensor_product switches to Brauer–Klimyk for many tableaux (67728 here) ...
-    ρ = weyl_vector(TypeA{6})
+    ρ = weyl_vector(TypeA(6))
     @test Semisimple._lr_tensor_product(ρ, ρ, Semisimple._lr_limit(ρ, ρ)) === nothing
     @test tensor_product(ρ, ρ) == lr_tensor_product(ρ, ρ)
     # ... but not if Brauer–Klimyk would be hopeless (V(λ) has 18 million weights)
@@ -1835,7 +1900,7 @@ end
 
     # Larger weights, with multiplicities above 1
     for (a, b) in [([2, 2, 2, 2], [2, 1, 1, 2]), ([0, 3, 0, 1], [4, 0, 2, 0])]
-      λ, μ = WeightLatticeElem(TypeA{4}, a), WeightLatticeElem(TypeA{4}, b)
+      λ, μ = WeightLatticeElem(TypeA(4), a), WeightLatticeElem(TypeA(4), b)
       @test lr_tensor_product(λ, μ) == bk_tensor(λ, μ) == lr_tensor_product(μ, λ)
     end
 
@@ -1849,12 +1914,12 @@ end
   @testset "Factorwise tensor products" begin
     # Compare with Brauer–Klimyk for the product type itself
     for (DT, a, b) in [
-      (ProductDynkinType{Tuple{TypeA{2},TypeA{3}}}, [3, 2, 2, 1, 2], [1, 1, 0, 1, 2]),
-      (ProductDynkinType{Tuple{TypeA{1},TypeD{4}}}, [2, 1, 0, 0, 1], [1, 0, 1, 0, 0]),
+      (ProductDynkinType(TypeA(2), TypeA(3)), [3, 2, 2, 1, 2], [1, 1, 0, 1, 2]),
+      (ProductDynkinType(TypeA(1), TypeD(4)), [2, 1, 0, 0, 1], [1, 0, 1, 0, 0]),
       (
-        ProductDynkinType{Tuple{TypeB{2},TypeA{1},TypeG2}}, [1, 1, 2, 1, 0], [0, 2, 1, 1, 1]
+        ProductDynkinType(TypeB(2), TypeA(1), TypeG2), [1, 1, 2, 1, 0], [0, 2, 1, 1, 1]
       ),
-      (ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}, [1, 1, 0, 0], [0, 0, 1, 1]),
+      (ProductDynkinType(TypeA(2), TypeB(2)), [1, 1, 0, 0], [0, 0, 1, 1]),
     ]
       λ, μ = WeightLatticeElem(DT, a), WeightLatticeElem(DT, b)
       empty!(Semisimple._tensor_cache)
@@ -1868,13 +1933,13 @@ end
   # ─── Dual ────────────────────────────────────────────────────────
   @testset "Dual" begin
     # A2: dual(ω1) = ω2 (A2 has non-trivial outer automorphism)
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     @test dual(ω1) == ω2
     @test dual(ω2) == ω1
 
     # B2: dual = identity (all reps self-dual)
-    ω1_b = fundamental_weight(TypeB{2}, 1)
+    ω1_b = fundamental_weight(TypeB(2), 1)
     @test dual(ω1_b) == ω1_b
 
     # Dual of virtual character
@@ -1885,41 +1950,41 @@ end
   # ─── Exterior powers ─────────────────────────────────────────────
   @testset "Exterior powers" begin
     # A2: ⋀²V(ω1) = V(ω2)
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     @test ⋀(2, ω1) == WeylCharacter(ω2)
-    @test ⋀(3, ω1) == WeylCharacter(WeightLatticeElem(TypeA{2}, SVector(0, 0)))
+    @test ⋀(3, ω1) == WeylCharacter(WeightLatticeElem(TypeA(2), SVector(0, 0)))
 
     # A3: ⋀²V(ω1) = V(ω2), ⋀³V(ω1) = V(ω3)
-    ω1_a3 = fundamental_weight(TypeA{3}, 1)
-    ω2_a3 = fundamental_weight(TypeA{3}, 2)
-    ω3_a3 = fundamental_weight(TypeA{3}, 3)
+    ω1_a3 = fundamental_weight(TypeA(3), 1)
+    ω2_a3 = fundamental_weight(TypeA(3), 2)
+    ω3_a3 = fundamental_weight(TypeA(3), 3)
     @test ⋀(2, ω1_a3) == WeylCharacter(ω2_a3)
     @test ⋀(3, ω1_a3) == WeylCharacter(ω3_a3)
 
     # A3: ⋀⁴V(ω1) = trivial (top exterior power of std rep)
-    z_a3 = WeightLatticeElem(TypeA{3}, SVector(0, 0, 0))
+    z_a3 = WeightLatticeElem(TypeA(3), SVector(0, 0, 0))
     @test ⋀(4, ω1_a3) == WeylCharacter(z_a3)
 
     # A3: ⋀ᵏV(ω1) = 0 for k > dim = 4
-    @test ⋀(5, ω1_a3) == WeylCharacter(TypeA{3})
+    @test ⋀(5, ω1_a3) == WeylCharacter(TypeA(3))
 
     # E8: ⋀²V(ω1) has 4 irreducible components
-    ω1_e8 = fundamental_weight(TypeE{8}, 1)
+    ω1_e8 = fundamental_weight(TypeE(8), 1)
     r = ⋀(2, ω1_e8)
     @test length(r.terms) == 4
     @test is_effective(r)
 
     # ─── Dimension identity: dim ⋀ᵏV = C(dim V, k) ─────────────
     # A4: V(ω1) has dim 5, so ⋀ᵏ has dim C(5,k)
-    ω1_a4 = fundamental_weight(TypeA{4}, 1)
+    ω1_a4 = fundamental_weight(TypeA(4), 1)
     for k in 0:5
       r = ⋀(k, ω1_a4)
       @test sum(m * degree(μ) for (μ, m) in r.terms; init=0) == binomial(5, k)
     end
 
     # B3: V(ω3) is 8-dimensional spin rep
-    ω3_b3 = fundamental_weight(TypeB{3}, 3)
+    ω3_b3 = fundamental_weight(TypeB(3), 3)
     d = degree(ω3_b3)
     for k in 1:3
       r = ⋀(k, ω3_b3)
@@ -1929,10 +1994,10 @@ end
 
     # ─── Newton identity: V ⊗ V = Sym²V + ⋀²V ──────────────────
     for λ in [
-      fundamental_weight(TypeA{3}, 1),
-      fundamental_weight(TypeA{3}, 2),
-      fundamental_weight(TypeB{3}, 1),
-      fundamental_weight(TypeC{3}, 1),
+      fundamental_weight(TypeA(3), 1),
+      fundamental_weight(TypeA(3), 2),
+      fundamental_weight(TypeB(3), 1),
+      fundamental_weight(TypeC(3), 1),
       fundamental_weight(TypeG2, 1),
     ]
       @test tensor_product(λ, λ) == Sym(2, λ) + ⋀(2, λ)
@@ -1940,17 +2005,17 @@ end
 
     # ─── Larger exterior powers across types ─────────────────────
     # A5: ⋀³V(ω1) = V(ω3)  (fundamental rep)
-    ω1_a5 = fundamental_weight(TypeA{5}, 1)
-    ω3_a5 = fundamental_weight(TypeA{5}, 3)
+    ω1_a5 = fundamental_weight(TypeA(5), 1)
+    ω3_a5 = fundamental_weight(TypeA(5), 3)
     @test ⋀(3, ω1_a5) == WeylCharacter(ω3_a5)
 
     # A7: ⋀⁴V(ω1) = V(ω4)
-    ω1_a7 = fundamental_weight(TypeA{7}, 1)
-    ω4_a7 = fundamental_weight(TypeA{7}, 4)
+    ω1_a7 = fundamental_weight(TypeA(7), 1)
+    ω4_a7 = fundamental_weight(TypeA(7), 4)
     @test ⋀(4, ω1_a7) == WeylCharacter(ω4_a7)
 
     # D4: ⋀²V(ω1) has specific structure
-    ω1_d4 = fundamental_weight(TypeD{4}, 1)
+    ω1_d4 = fundamental_weight(TypeD(4), 1)
     r_d4 = ⋀(2, ω1_d4)
     @test is_effective(r_d4)
     @test sum(m * degree(μ) for (μ, m) in r_d4.terms) == binomial(8, 2)
@@ -1965,8 +2030,8 @@ end
 
     # ─── Non-minuscule exterior powers ───────────────────────────
     # A3: ⋀²V(ω1+ω3) — adjoint rep (15-dim)
-    ω1_a3 = fundamental_weight(TypeA{3}, 1)
-    ω3_a3 = fundamental_weight(TypeA{3}, 3)
+    ω1_a3 = fundamental_weight(TypeA(3), 1)
+    ω3_a3 = fundamental_weight(TypeA(3), 3)
     adj = ω1_a3 + ω3_a3
     r_adj = ⋀(2, adj)
     @test is_effective(r_adj)
@@ -1974,7 +2039,7 @@ end
 
     # ─── WeylCharacter overloads ──────────────────────────────────
     # Delegation: ⋀(k, V) == ⋀(k, λ) when V is irreducible
-    ω1_v = fundamental_weight(TypeA{3}, 1)
+    ω1_v = fundamental_weight(TypeA(3), 1)
     V_ext = WeylCharacter(ω1_v)
     @test ⋀(2, V_ext) == ⋀(2, ω1_v)
     @test ⋀(3, V_ext) == ⋀(3, ω1_v)
@@ -1983,8 +2048,8 @@ end
 
     # Newton identity via WeylCharacter
     for λ in [
-      fundamental_weight(TypeA{3}, 1),
-      fundamental_weight(TypeB{3}, 1),
+      fundamental_weight(TypeA(3), 1),
+      fundamental_weight(TypeB(3), 1),
       fundamental_weight(TypeG2, 1),
     ]
       Vλ = WeylCharacter(λ)
@@ -1992,7 +2057,7 @@ end
     end
 
     # Reducible character: ⋀²(V1 ⊕ V2) = ⋀²V1 ⊕ (V1 ⊗ V2) ⊕ ⋀²V2
-    ω2_v = fundamental_weight(TypeA{3}, 2)
+    ω2_v = fundamental_weight(TypeA(3), 2)
     V1 = WeylCharacter(ω1_v)
     V2 = WeylCharacter(ω2_v)
     @test ⋀(2, V1 + V2) == ⋀(2, V1) + V1 * V2 + ⋀(2, V2)
@@ -2001,19 +2066,19 @@ end
   # ─── Symmetric powers ───────────────────────────────────────────
   @testset "Symmetric powers" begin
     # A2: Sym²V(ω1) = V(2ω1)
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    ω1 = fundamental_weight(TypeA(2), 1)
     @test Sym(2, ω1) == WeylCharacter(2 * ω1)
 
     # A2: Sym³V(ω1) = V(3ω1)
     @test Sym(3, ω1) == WeylCharacter(3 * ω1)
 
     # Sym⁰ = trivial, Sym¹ = identity
-    z = WeightLatticeElem(TypeA{2}, SVector(0, 0))
+    z = WeightLatticeElem(TypeA(2), SVector(0, 0))
     @test Sym(0, ω1) == WeylCharacter(z)
     @test Sym(1, ω1) == WeylCharacter(ω1)
 
     # ─── Type A: SymᵏV(ω1) = V(komega1) (always irreducible) ──────
-    for (DT, k_max) in [(TypeA{2}, 5), (TypeA{3}, 4), (TypeA{5}, 3)]
+    for (DT, k_max) in [(TypeA(2), 5), (TypeA(3), 4), (TypeA(5), 3)]
       ω1 = fundamental_weight(DT, 1)
       for k in 2:k_max
         @test Sym(k, ω1) == WeylCharacter(k * ω1)
@@ -2022,7 +2087,7 @@ end
 
     # ─── Dimension identity: dim Symᵏ(V) = C(dim V + k - 1, k) ─
     # A3: dim V(ω1) = 4, so dim Symᵏ = C(4+k-1, k)
-    ω1_a3 = fundamental_weight(TypeA{3}, 1)
+    ω1_a3 = fundamental_weight(TypeA(3), 1)
     for k in 2:5
       r = Sym(k, ω1_a3)
       @test is_effective(r)
@@ -2030,7 +2095,7 @@ end
     end
 
     # B2: dim V(ω1) = 5, dim Symᵏ = C(5+k-1, k)
-    ω1_b2 = fundamental_weight(TypeB{2}, 1)
+    ω1_b2 = fundamental_weight(TypeB(2), 1)
     for k in 2:4
       r = Sym(k, ω1_b2)
       @test is_effective(r)
@@ -2045,20 +2110,20 @@ end
     @test sum(m * degree(μ) for (μ, m) in r.terms) == binomial(7 + 1, 2)
 
     # C3: Sym²V(ω1) decomposes; verify dimension
-    ω1_c3 = fundamental_weight(TypeC{3}, 1)
+    ω1_c3 = fundamental_weight(TypeC(3), 1)
     r = Sym(2, ω1_c3)
     @test is_effective(r)
     @test sum(m * degree(μ) for (μ, m) in r.terms) == binomial(6 + 1, 2)
 
     # ─── WeylCharacter overloads ──────────────────────────────────
     # Delegation: Sym(k, V) == Sym(k, λ) when V is irreducible
-    ω1_v = fundamental_weight(TypeA{3}, 1)
+    ω1_v = fundamental_weight(TypeA(3), 1)
     V_sym = WeylCharacter(ω1_v)
     @test Sym(2, V_sym) == Sym(2, ω1_v)
     @test Sym(3, V_sym) == Sym(3, ω1_v)
 
     # Boundary cases
-    z3 = WeightLatticeElem(TypeA{3}, SVector(0, 0, 0))
+    z3 = WeightLatticeElem(TypeA(3), SVector(0, 0, 0))
     @test Sym(0, V_sym) == WeylCharacter(z3)
     @test Sym(1, V_sym) == V_sym
 
@@ -2066,7 +2131,7 @@ end
     @test Sym(2, 2 * V_sym) == 3 * Sym(2, V_sym) + ⋀(2, V_sym)
 
     # Reducible: Sym²(V1 ⊕ V2) = Sym²V1 + V1⊗V2 + Sym²V2
-    ω2_v = fundamental_weight(TypeA{3}, 2)
+    ω2_v = fundamental_weight(TypeA(3), 2)
     V1 = WeylCharacter(ω1_v)
     V2 = WeylCharacter(ω2_v)
     @test Sym(2, V1 + V2) == Sym(2, V1) + V1 * V2 + Sym(2, V2)
@@ -2074,7 +2139,7 @@ end
 
   # ─── Adams operators ─────────────────────────────────────────────
   @testset "Adams operators" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    ω1 = fundamental_weight(TypeA(2), 1)
 
     # ψ¹ = the weight multiplicities of V(ω1)
     ψ1 = adams_operator(ω1, 1)
@@ -2082,21 +2147,21 @@ end
 
     # Newton identity: ψ²(V) as a virtual character = Sym²(V) - ⋀²(V)
     ψ2_raw = adams_operator(ω1, 2)
-    ψ2_char = character_from_weights(TypeA{2}, ψ2_raw)
+    ψ2_char = character_from_weights(TypeA(2), ψ2_raw)
     @test ψ2_char == Sym(2, ω1) - ⋀(2, ω1)
   end
 
   # ─── E8 exterior power cross-checks ─────────────────────────────
   @testset "E8 exterior powers" begin
-    ω = [fundamental_weight(TypeE{8}, i) for i in 1:8]
+    ω = [fundamental_weight(TypeE(8), i) for i in 1:8]
 
     # ⋀²V(ω1): 4 irreducibles
     r1 = ⋀(2, ω[1])
     @test length(r1.terms) == 4
-    @test haskey(r1.terms, WeightLatticeElem(TypeE{8}, SVector(0, 0, 0, 0, 0, 0, 1, 0)))
-    @test haskey(r1.terms, WeightLatticeElem(TypeE{8}, SVector(1, 0, 0, 0, 0, 0, 0, 1)))
-    @test haskey(r1.terms, WeightLatticeElem(TypeE{8}, SVector(0, 0, 0, 0, 0, 0, 0, 1)))
-    @test haskey(r1.terms, WeightLatticeElem(TypeE{8}, SVector(0, 0, 1, 0, 0, 0, 0, 0)))
+    @test haskey(r1.terms, WeightLatticeElem(TypeE(8), SVector(0, 0, 0, 0, 0, 0, 1, 0)))
+    @test haskey(r1.terms, WeightLatticeElem(TypeE(8), SVector(1, 0, 0, 0, 0, 0, 0, 1)))
+    @test haskey(r1.terms, WeightLatticeElem(TypeE(8), SVector(0, 0, 0, 0, 0, 0, 0, 1)))
+    @test haskey(r1.terms, WeightLatticeElem(TypeE(8), SVector(0, 0, 1, 0, 0, 0, 0, 0)))
 
     # ⋀²V(ω2): 13 irreducibles
     r2 = ⋀(2, ω[2])
@@ -2115,9 +2180,9 @@ end
   @testset "character_from_weights" begin
     # Build the standard A2 rep from explicit weights
     m = Dict(SVector(1, 0) => 1, SVector(-1, 1) => 1, SVector(0, -1) => 1)
-    V = character_from_weights(TypeA{2}, m)
+    V = character_from_weights(TypeA(2), m)
     @test is_irreducible(V)
-    @test highest_weight(V) == fundamental_weight(TypeA{2}, 1)
+    @test highest_weight(V) == fundamental_weight(TypeA(2), 1)
 
     # Adjoint A2: 8 = V(1,1) with zero weight mult 2
     m_adj = Dict(
@@ -2125,16 +2190,16 @@ end
       SVector(-2, 1) => 1, SVector(1, -2) => 1, SVector(-1, -1) => 1,
       SVector(0, 0) => 2,
     )
-    V_adj = character_from_weights(TypeA{2}, m_adj)
+    V_adj = character_from_weights(TypeA(2), m_adj)
     @test is_irreducible(V_adj)
     @test highest_weight(V_adj) ==
-      fundamental_weight(TypeA{2}, 1) + fundamental_weight(TypeA{2}, 2)
+      fundamental_weight(TypeA(2), 1) + fundamental_weight(TypeA(2), 2)
   end
 
   # ─── Plethysm ─────────────────────────────────────────────────────
   @testset "Plethysm" begin
     # Symmetric power = plethysm with one-row partition
-    ω1_A4 = fundamental_weight(TypeA{4}, 1)
+    ω1_A4 = fundamental_weight(TypeA(4), 1)
     for k in 2:5
       @test plethysm(vcat([k]), ω1_A4) == Sym(k, ω1_A4)
     end
@@ -2145,15 +2210,15 @@ end
     end
 
     # Mixed symmetry: S_{(2,1)} functor
-    ω1_A3 = fundamental_weight(TypeA{3}, 1)
+    ω1_A3 = fundamental_weight(TypeA(3), 1)
     p21 = plethysm([2, 1], ω1_A3)
     @test is_irreducible(p21)
     @test highest_weight(p21) ==
-      fundamental_weight(TypeA{3}, 1) + fundamental_weight(TypeA{3}, 2)
+      fundamental_weight(TypeA(3), 1) + fundamental_weight(TypeA(3), 2)
     @test degree(p21) == 20
 
     # Plethysm on non-type-A: B3
-    ω1_B3 = fundamental_weight(TypeB{3}, 1)
+    ω1_B3 = fundamental_weight(TypeB(3), 1)
     @test plethysm([2], ω1_B3) == Sym(2, ω1_B3)
     @test plethysm([1, 1], ω1_B3) == ⋀(2, ω1_B3)
 
@@ -2171,7 +2236,7 @@ end
     # Trivial cases
     @test plethysm([1], ω1_A3) == WeylCharacter(ω1_A3)
     @test plethysm(Int[], ω1_A3) ==
-      WeylCharacter(WeightLatticeElem{TypeA{3},3}(zero(SVector{3,Int})))
+      WeylCharacter(WeightLatticeElem(TypeA(3)))
     @test plethysm([2, 1, 0], ω1_A3) == plethysm([2, 1], ω1_A3)
     @test Semisimple._mn_char_val([2, 1, 0], [2, 1, 0]) ==
       Semisimple._mn_char_val([2, 1], [2, 1])
@@ -2179,13 +2244,13 @@ end
 
   # ─── ProductDynkinType characters ──────────────────────────────
   @testset "ProductDynkinType characters" begin
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+    PT = ProductDynkinType(TypeA(2), TypeB(3))
     ω1 = fundamental_weight(PT, 1)  # A2 fundamental weight
     ω3 = fundamental_weight(PT, 3)  # B3 fundamental weight
 
     # Degree of product fundamental weights factors
-    @test degree(ω1) == degree(fundamental_weight(TypeA{2}, 1))
-    @test degree(ω3) == degree(fundamental_weight(TypeB{3}, 1))
+    @test degree(ω1) == degree(fundamental_weight(TypeA(2), 1))
+    @test degree(ω3) == degree(fundamental_weight(TypeB(3), 1))
 
     # Freudenthal formula
     m = freudenthal_formula(ω1)
@@ -2207,8 +2272,8 @@ end
   # ─── Dual is involution ─────────────────────────────────────────
   @testset "Dual is involution" begin
     for (DT, R) in [
-      (TypeA{2}, 2), (TypeA{4}, 4), (TypeB{3}, 3),
-      (TypeC{3}, 3), (TypeD{4}, 4), (TypeG2, 2), (TypeF4, 4),
+      (TypeA(2), 2), (TypeA(4), 4), (TypeB(3), 3),
+      (TypeC(3), 3), (TypeD(4), 4), (TypeG2, 2), (TypeF4, 4),
     ]
       for i in 1:R
         ω = fundamental_weight(DT, i)
@@ -2220,9 +2285,9 @@ end
   # ─── Tensor product dimension ────────────────────────────────────
   @testset "Tensor product dimension" begin
     for (DT, i, j) in [
-      (TypeA{3}, 1, 2), (TypeA{3}, 1, 3),
-      (TypeB{3}, 1, 3), (TypeC{3}, 1, 2),
-      (TypeD{4}, 1, 3), (TypeG2, 1, 2),
+      (TypeA(3), 1, 2), (TypeA(3), 1, 3),
+      (TypeB(3), 1, 3), (TypeC(3), 1, 2),
+      (TypeD(4), 1, 3), (TypeG2, 1, 2),
     ]
       ω_i = fundamental_weight(DT, i)
       ω_j = fundamental_weight(DT, j)
@@ -2234,8 +2299,8 @@ end
   # ─── Dimension consistency ───────────────────────────────────────
   @testset "Dimension consistency" begin
     # Freudenthal dimension matches Weyl dimension formula
-    for (DT, idx) in [(TypeA{3}, 1), (TypeA{3}, 2), (TypeB{3}, 1),
-      (TypeB{3}, 3), (TypeC{3}, 1), (TypeD{4}, 1),
+    for (DT, idx) in [(TypeA(3), 1), (TypeA(3), 2), (TypeB(3), 1),
+      (TypeB(3), 3), (TypeC(3), 1), (TypeD(4), 1),
       (TypeG2, 1), (TypeG2, 2), (TypeF4, 4)]
       λ = fundamental_weight(DT, idx)
       m = freudenthal_formula(λ)
@@ -2252,12 +2317,12 @@ end
   # ─── Proposition 2: exceptional types, A2, and B2 ───────────────
   @testset "Proposition 2" begin
     # A2: V(ω1+2ω2) and V(4ω2) both have degree 15
-    @test degree(WeightLatticeElem(TypeA{2}, [1, 2])) == 15
-    @test degree(WeightLatticeElem(TypeA{2}, [0, 4])) == 15
+    @test degree(WeightLatticeElem(TypeA(2), [1, 2])) == 15
+    @test degree(WeightLatticeElem(TypeA(2), [0, 4])) == 15
 
     # B2: V(ω1+2ω2) and V(4ω2) both have degree 35
-    @test degree(WeightLatticeElem(TypeB{2}, [1, 2])) == 35
-    @test degree(WeightLatticeElem(TypeB{2}, [0, 4])) == 35
+    @test degree(WeightLatticeElem(TypeB(2), [1, 2])) == 35
+    @test degree(WeightLatticeElem(TypeB(2), [0, 4])) == 35
 
     # G2: V(3ω1) and V(2ω2) both have degree 77
     # The paper uses the opposite labeling to Bourbaki for G2 (ω1 ↔ ω2).
@@ -2269,19 +2334,19 @@ end
     @test degree(WeightLatticeElem(TypeF4, [2, 0, 0, 0])) == 1053
 
     # E6: V(2ω1) and V(ω3) both have degree 351
-    @test degree(WeightLatticeElem(TypeE{6}, [2, 0, 0, 0, 0, 0])) == 351
-    @test degree(WeightLatticeElem(TypeE{6}, [0, 0, 1, 0, 0, 0])) == 351
+    @test degree(WeightLatticeElem(TypeE(6), [2, 0, 0, 0, 0, 0])) == 351
+    @test degree(WeightLatticeElem(TypeE(6), [0, 0, 1, 0, 0, 0])) == 351
 
     # E7: V(ω4+ω5) and V(2ω6+3ω7) both have degree 1903725824
-    @test degree(WeightLatticeElem(TypeE{7}, [0, 0, 0, 1, 1, 0, 0])) ==
+    @test degree(WeightLatticeElem(TypeE(7), [0, 0, 0, 1, 1, 0, 0])) ==
       1903725824
-    @test degree(WeightLatticeElem(TypeE{7}, [0, 0, 0, 0, 0, 2, 3])) ==
+    @test degree(WeightLatticeElem(TypeE(7), [0, 0, 0, 0, 0, 2, 3])) ==
       1903725824
 
     # E8: V(ω1+ω3) and V(ω1+ω7+ω8) both have degree 8634368000
-    @test degree(WeightLatticeElem(TypeE{8}, [1, 0, 1, 0, 0, 0, 0, 0])) ==
+    @test degree(WeightLatticeElem(TypeE(8), [1, 0, 1, 0, 0, 0, 0, 0])) ==
       8634368000
-    @test degree(WeightLatticeElem(TypeE{8}, [1, 0, 0, 0, 0, 0, 1, 1])) ==
+    @test degree(WeightLatticeElem(TypeE(8), [1, 0, 0, 0, 0, 0, 1, 1])) ==
       8634368000
   end
 
@@ -2290,7 +2355,7 @@ end
   # = (2l-1) ∏_{k=l+1}^{2l-2} k² / (l-1)!²
   @testset "Theorem 3(a): Type A" begin
     for l in 2:15
-      DT = TypeA{l}
+      DT = TypeA(l)
       coords_λ = zeros(Int, l)
       coords_λ[2] = l - 1
       coords_μ = zeros(Int, l)
@@ -2312,7 +2377,7 @@ end
   # = 3·(4l-5)·(6l-5)·(6l-7) ∏_{k=2l}^{4l-6} k² / (2l-3)!²
   @testset "Theorem 3(b): Type B" begin
     for l in 3:10
-      DT = TypeB{l}
+      DT = TypeB(l)
       coords_λ = zeros(Int, l)
       coords_λ[2] = 2l - 2
       coords_μ = zeros(Int, l)
@@ -2335,7 +2400,7 @@ end
   # = 3·(3l-4)·(3l-5)·(4l-7) ∏_{k=2l-1}^{4l-8} k² / ((l-2)²·(2l-5)!²)
   @testset "Theorem 3(c): Type D" begin
     for l in 4:10
-      DT = TypeD{l}
+      DT = TypeD(l)
       coords_λ = zeros(Int, l)
       coords_λ[2] = 2l - 3
       coords_μ = zeros(Int, l)
@@ -2363,7 +2428,7 @@ end
   @testset "Dynkin index" begin
     # Fundamental reps of A_n have index 1/2
     for n in 1:6
-      DT = TypeA{n}
+      DT = TypeA(n)
       for i in 1:n
         @test dynkin_index(fundamental_weight(DT, i)) ==
           Rational{BigInt}(1, 2) * degree(fundamental_weight(DT, i)) *
@@ -2376,14 +2441,14 @@ end
 
     # Adjoint representation has index = dual Coxeter number
     for DT in (
-      TypeA{2},
-      TypeA{3},
-      TypeB{3},
-      TypeC{3},
-      TypeD{4},
-      TypeE{6},
-      TypeE{7},
-      TypeE{8},
+      TypeA(2),
+      TypeA(3),
+      TypeB(3),
+      TypeC(3),
+      TypeD(4),
+      TypeE(6),
+      TypeE(7),
+      TypeE(8),
       TypeF4,
       TypeG2,
     )
@@ -2391,20 +2456,20 @@ end
       R = rank(DT)
       θ = highest_root(RS)
       C = cartan_matrix(DT)
-      θ_w = WeightLatticeElem{DT,R}(C * θ.vec)
+      θ_w = WeightLatticeElem(DT, C * θ.vec)
       @test dynkin_index(θ_w) == dual_coxeter_number(DT)
     end
 
     # Zero weight has index 0
-    @test dynkin_index(zero(WeightLatticeElem{TypeA{2},2})) == 0
+    @test dynkin_index(WeightLatticeElem(TypeA(2))) == 0
 
     # A product type has one index per factor, not a single one
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    PT = ProductDynkinType(TypeA(2), TypeB(2))
     @test_throws ArgumentError dynkin_index(fundamental_weight(PT, 1))
 
     # Index additivity for tensor products: ℓ(V⊗W) = ℓ(V)dim(W) + dim(V)ℓ(W)
-    ω1 = fundamental_weight(TypeA{3}, 1)
-    ω2 = fundamental_weight(TypeA{3}, 2)
+    ω1 = fundamental_weight(TypeA(3), 1)
+    ω2 = fundamental_weight(TypeA(3), 2)
     V = tensor_product(ω1, ω2)
     idx_sum = Rational{BigInt}(0)
     for (λ, m) in V
@@ -2415,21 +2480,21 @@ end
 
   # ─── Casimir eigenvalue ────────────────────────────────────────────
   @testset "Casimir eigenvalue" begin
-    ρ = weyl_vector(TypeA{2})
-    ω1 = fundamental_weight(TypeA{2}, 1)
+    ρ = weyl_vector(TypeA(2))
+    ω1 = fundamental_weight(TypeA(2), 1)
     @test casimir_eigenvalue(ω1) == dot(ω1, ω1 + 2 * ρ)
 
     # In non-simply-laced types the result is normalized so long roots have length² 2
-    ω3_b3 = fundamental_weight(TypeB{3}, 3)
-    ρ_b3 = weyl_vector(TypeB{3})
-    θ_b3 = highest_root(RootSystem(TypeB{3}))
-    θ_b3_w = WeightLatticeElem{TypeB{3},3}(cartan_matrix(TypeB{3}) * θ_b3.vec)
+    ω3_b3 = fundamental_weight(TypeB(3), 3)
+    ρ_b3 = weyl_vector(TypeB(3))
+    θ_b3 = highest_root(RootSystem(TypeB(3)))
+    θ_b3_w = WeightLatticeElem(TypeB(3), cartan_matrix(TypeB(3)) * θ_b3.vec)
     @test casimir_eigenvalue(ω3_b3) ==
       2 * dot(ω3_b3, ω3_b3 + 2 * ρ_b3) // dot(θ_b3_w, θ_b3_w)
     @test casimir_eigenvalue(ω3_b3) == 21//4
 
     # Product types are normalized on each factor separately
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
+    PT = ProductDynkinType(TypeA(2), TypeB(3))
     @test casimir_eigenvalue(fundamental_weight(PT, 1)) == casimir_eigenvalue(ω1)
     @test casimir_eigenvalue(fundamental_weight(PT, 5)) == casimir_eigenvalue(ω3_b3)
     @test casimir_eigenvalue(fundamental_weight(PT, 1) + fundamental_weight(PT, 5)) ==
@@ -2437,66 +2502,66 @@ end
     @test_throws ArgumentError casimir_eigenvalue(-fundamental_weight(PT, 5))
 
     # C2(0) = 0
-    z = zero(WeightLatticeElem{TypeA{2},2})
+    z = WeightLatticeElem(TypeA(2))
     @test casimir_eigenvalue(z) == 0
   end
 
   # ─── Congruency class ──────────────────────────────────────────────
   @testset "Congruency class" begin
     # A2: Σ i·λᵢ mod 3
-    @test congruency_class(fundamental_weight(TypeA{2}, 1)) == 1
-    @test congruency_class(fundamental_weight(TypeA{2}, 2)) == 2
-    @test congruency_class(WeightLatticeElem(TypeA{2}, [1, 1])) == 0  # adjoint
+    @test congruency_class(fundamental_weight(TypeA(2), 1)) == 1
+    @test congruency_class(fundamental_weight(TypeA(2), 2)) == 2
+    @test congruency_class(WeightLatticeElem(TypeA(2), [1, 1])) == 0  # adjoint
 
     # B3: λ3 mod 2
-    @test congruency_class(fundamental_weight(TypeB{3}, 1)) == 0
-    @test congruency_class(fundamental_weight(TypeB{3}, 3)) == 1
+    @test congruency_class(fundamental_weight(TypeB(3), 1)) == 0
+    @test congruency_class(fundamental_weight(TypeB(3), 3)) == 1
 
     # C3: Σ λᵢ for odd i mod 2
-    @test congruency_class(fundamental_weight(TypeC{3}, 1)) == 1
-    @test congruency_class(fundamental_weight(TypeC{3}, 2)) == 0
-    @test congruency_class(fundamental_weight(TypeC{3}, 3)) == 1
+    @test congruency_class(fundamental_weight(TypeC(3), 1)) == 1
+    @test congruency_class(fundamental_weight(TypeC(3), 2)) == 0
+    @test congruency_class(fundamental_weight(TypeC(3), 3)) == 1
 
     # D4: Z/2 × Z/2 center
-    @test congruency_class(fundamental_weight(TypeD{4}, 1)) == (1, 1)
-    @test congruency_class(fundamental_weight(TypeD{4}, 2)) == (0, 0)
-    @test congruency_class(fundamental_weight(TypeD{4}, 3)) == (1, 0)
-    @test congruency_class(fundamental_weight(TypeD{4}, 4)) == (0, 1)
+    @test congruency_class(fundamental_weight(TypeD(4), 1)) == (1, 1)
+    @test congruency_class(fundamental_weight(TypeD(4), 2)) == (0, 0)
+    @test congruency_class(fundamental_weight(TypeD(4), 3)) == (1, 0)
+    @test congruency_class(fundamental_weight(TypeD(4), 4)) == (0, 1)
 
     # D5: Z/4 center
-    @test congruency_class(fundamental_weight(TypeD{5}, 1)) == 2
-    @test congruency_class(fundamental_weight(TypeD{5}, 4)) == 1
-    @test congruency_class(fundamental_weight(TypeD{5}, 5)) == 3
+    @test congruency_class(fundamental_weight(TypeD(5), 1)) == 2
+    @test congruency_class(fundamental_weight(TypeD(5), 4)) == 1
+    @test congruency_class(fundamental_weight(TypeD(5), 5)) == 3
 
     # E6: λ1 - λ2 + λ4 - λ5 mod 3
-    @test congruency_class(fundamental_weight(TypeE{6}, 1)) == 1
-    @test congruency_class(fundamental_weight(TypeE{6}, 6)) == 2
+    @test congruency_class(fundamental_weight(TypeE(6), 1)) == 1
+    @test congruency_class(fundamental_weight(TypeE(6), 6)) == 2
 
     # E7: λ2 + λ5 + λ7 mod 2
-    @test congruency_class(fundamental_weight(TypeE{7}, 1)) == 0
-    @test congruency_class(fundamental_weight(TypeE{7}, 7)) == 1
+    @test congruency_class(fundamental_weight(TypeE(7), 1)) == 0
+    @test congruency_class(fundamental_weight(TypeE(7), 7)) == 1
 
     # Trivial center types always return 0
-    @test congruency_class(fundamental_weight(TypeE{8}, 1)) == 0
+    @test congruency_class(fundamental_weight(TypeE(8), 1)) == 0
     @test congruency_class(fundamental_weight(TypeF4, 1)) == 0
     @test congruency_class(fundamental_weight(TypeG2, 1)) == 0
 
     # Weights in same congruency class differ by root lattice element
     # A3: class = Σ i·λᵢ mod 4; [1,0,1] and [0,2,0] both have class 0
-    @test congruency_class(WeightLatticeElem(TypeA{3}, [1, 0, 1])) ==
-      congruency_class(WeightLatticeElem(TypeA{3}, [0, 2, 0]))
+    @test congruency_class(WeightLatticeElem(TypeA(3), [1, 0, 1])) ==
+      congruency_class(WeightLatticeElem(TypeA(3), [0, 2, 0]))
   end
 
   # ─── Self-dual and Frobenius–Schur ─────────────────────────────────
   @testset "Self-dual and Frobenius-Schur" begin
     # A_n: ωᵢ is self-dual iff 2i = n+1 (i.e., middle weight for odd n)
-    @test !is_self_dual(fundamental_weight(TypeA{2}, 1))
-    @test is_self_dual(WeightLatticeElem(TypeA{2}, [1, 1]))
-    @test !is_self_dual(fundamental_weight(TypeA{3}, 1))
-    @test is_self_dual(fundamental_weight(TypeA{3}, 2))  # A3: ω2 is self-dual (4×4 antisymmetric)
+    @test !is_self_dual(fundamental_weight(TypeA(2), 1))
+    @test is_self_dual(WeightLatticeElem(TypeA(2), [1, 1]))
+    @test !is_self_dual(fundamental_weight(TypeA(3), 1))
+    @test is_self_dual(fundamental_weight(TypeA(3), 2))  # A3: ω2 is self-dual (4×4 antisymmetric)
 
     # B, C, G2, F4, E7, E8: all fundamental reps are self-dual
-    for DT in (TypeB{3}, TypeC{3}, TypeG2, TypeF4, TypeE{7}, TypeE{8})
+    for DT in (TypeB(3), TypeC(3), TypeG2, TypeF4, TypeE(7), TypeE(8))
       R = rank(DT)
       for i in 1:R
         @test is_self_dual(fundamental_weight(DT, i))
@@ -2504,29 +2569,29 @@ end
     end
 
     # E6: ω1 and ω6 are NOT self-dual (conjugate to each other)
-    @test !is_self_dual(fundamental_weight(TypeE{6}, 1))
-    @test !is_self_dual(fundamental_weight(TypeE{6}, 6))
-    @test is_self_dual(fundamental_weight(TypeE{6}, 2))
+    @test !is_self_dual(fundamental_weight(TypeE(6), 1))
+    @test !is_self_dual(fundamental_weight(TypeE(6), 6))
+    @test is_self_dual(fundamental_weight(TypeE(6), 2))
 
     # Frobenius-Schur indicator
-    @test frobenius_schur_indicator(fundamental_weight(TypeA{2}, 1)) == 0
-    @test frobenius_schur_indicator(WeightLatticeElem(TypeA{2}, [1, 1])) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeA(2), 1)) == 0
+    @test frobenius_schur_indicator(WeightLatticeElem(TypeA(2), [1, 1])) == 1
 
     # B3 vector is real, spinor of SO(7) is real (7 = 8k-1 pattern)
-    @test frobenius_schur_indicator(fundamental_weight(TypeB{3}, 1)) == 1
-    @test frobenius_schur_indicator(fundamental_weight(TypeB{3}, 3)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeB(3), 1)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeB(3), 3)) == 1
 
     # B2 spinor (SO(5)) is pseudoreal (5 = 8k+5 pattern)
-    @test frobenius_schur_indicator(fundamental_weight(TypeB{2}, 2)) == -1
+    @test frobenius_schur_indicator(fundamental_weight(TypeB(2), 2)) == -1
 
     # C2 standard rep is pseudoreal (symplectic form)
-    @test frobenius_schur_indicator(fundamental_weight(TypeC{2}, 1)) == -1
-    @test frobenius_schur_indicator(fundamental_weight(TypeC{2}, 2)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeC(2), 1)) == -1
+    @test frobenius_schur_indicator(fundamental_weight(TypeC(2), 2)) == 1
 
     # D4 spinors are real (8 = 8·1)
-    @test frobenius_schur_indicator(fundamental_weight(TypeD{4}, 1)) == 1
-    @test frobenius_schur_indicator(fundamental_weight(TypeD{4}, 3)) == 1
-    @test frobenius_schur_indicator(fundamental_weight(TypeD{4}, 4)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeD(4), 1)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeD(4), 3)) == 1
+    @test frobenius_schur_indicator(fundamental_weight(TypeD(4), 4)) == 1
 
     # G2 7-dim is real
     @test frobenius_schur_indicator(fundamental_weight(TypeG2, 1)) == 1
@@ -2536,14 +2601,14 @@ end
   @testset "Adjoint representation" begin
     # Adjoint has dimension = dim(g)
     for DT in (
-      TypeA{2},
-      TypeA{3},
-      TypeB{3},
-      TypeC{3},
-      TypeD{4},
-      TypeE{6},
-      TypeE{7},
-      TypeE{8},
+      TypeA(2),
+      TypeA(3),
+      TypeB(3),
+      TypeC(3),
+      TypeD(4),
+      TypeE(6),
+      TypeE(7),
+      TypeE(8),
       TypeF4,
       TypeG2,
     )
@@ -2552,38 +2617,33 @@ end
       @test degree(adj) == dimension(DT)
     end
 
-    # Instance dispatch
-    @test degree(adjoint_representation(TypeA{3}())) == 15
+    @test degree(adjoint_representation(TypeA(3))) == 15
   end
 
   @testset "adjoint_representation — product types" begin
     # A2×B2: dim(A2) = 8, dim(B2) = so(5) = 10, total = 18
-    PDT1 = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    PDT1 = ProductDynkinType(TypeA(2), TypeB(2))
     adj1 = adjoint_representation(PDT1)
     @test degree(adj1) == 18
     @test length(adj1) == 2
 
     # G2×F4: dim(G2) = 14, dim(F4) = 52, total = 66
-    PDT2 = ProductDynkinType{Tuple{TypeG2,TypeF4}}
+    PDT2 = ProductDynkinType(TypeG2, TypeF4)
     adj2 = adjoint_representation(PDT2)
     @test degree(adj2) == 66
 
     # A3×A3: dim(A3) = 15 each, total = 30
-    PDT3 = ProductDynkinType{Tuple{TypeA{3},TypeA{3}}}
+    PDT3 = ProductDynkinType(TypeA(3), TypeA(3))
     adj3 = adjoint_representation(PDT3)
     @test degree(adj3) == 30
     @test length(adj3) == 2
-
-    # Instance dispatch works too
-    @test degree(adjoint_representation(ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}())) ==
-      18
   end
 end
 
 @testset "Weyl orbits" begin
   for DT in [
-    TypeA{1}, TypeA{4}, TypeB{3}, TypeC{3}, TypeD{5}, TypeE{6}, TypeE{7}, TypeE{8},
-    TypeF4, TypeG2, ProductDynkinType{Tuple{TypeB{2},TypeA{3}}},
+    TypeA(1), TypeA(4), TypeB(3), TypeC(3), TypeD(5), TypeE(6), TypeE(7), TypeE(8),
+    TypeF4, TypeG2, ProductDynkinType(TypeB(2), TypeA(3)),
   ]
     R = rank(DT)
     ω = fundamental_weights(DT)
@@ -2599,14 +2659,14 @@ end
       @test Set(weyl_orbit(last(orbit))) == elements
     end
   end
-  @test length(weyl_orbit(weyl_vector(TypeA{5}))) == weyl_order(TypeA{5})
+  @test length(weyl_orbit(weyl_vector(TypeA(5)))) == weyl_order(TypeA(5))
 end
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Aqua.jl: package quality checks
 # ═══════════════════════════════════════════════════════════════════════
 @testset "Aqua" begin
-  # ambiguities=false: @generated functions can trigger false positives
+  # ambiguities=false: dependencies can trigger false positives
   Aqua.test_all(Semisimple; ambiguities=false)
 end
 
@@ -2616,7 +2676,7 @@ end
 @testset "Coset reps extended" begin
   # ─── B2: |W| = 8, parabolic by {1} has 4 cosets ──────────────────
   @testset "B2 right coset reps" begin
-    W = weyl_group(TypeB{2})
+    W = weyl_group(TypeB(2))
     reps = right_coset_reps(W, [1])
     @test length(reps) == 4   # |W|/|W_{\{1\}}| = 8/2
     for w in reps
@@ -2628,7 +2688,7 @@ end
   end
 
   @testset "B2 left coset reps" begin
-    W = weyl_group(TypeB{2})
+    W = weyl_group(TypeB(2))
     reps = left_coset_reps(W, [2])
     @test length(reps) == 4
     for w in reps
@@ -2638,7 +2698,7 @@ end
 
   # ─── A3: |W| = 24, parabolic by {1,2} = S3, cosets = 4 ──────────
   @testset "A3 right coset reps by {1,2}" begin
-    W = weyl_group(TypeA{3})
+    W = weyl_group(TypeA(3))
     reps = right_coset_reps(W, [1, 2])
     @test length(reps) == 4   # |S4|/|S3| = 4
     for w in reps
@@ -2648,7 +2708,7 @@ end
   end
 
   @testset "A3 right coset reps by {1}" begin
-    W = weyl_group(TypeA{3})
+    W = weyl_group(TypeA(3))
     reps = right_coset_reps(W, [1])
     @test length(reps) == 12   # 24/2
     for w in reps
@@ -2662,7 +2722,7 @@ end
 
   # ─── A3 Bruhat order ────────────────────────────────────────────
   @testset "A3 Bruhat order" begin
-    W = weyl_group(TypeA{3})
+    W = weyl_group(TypeA(3))
     e = one(W)
     w0 = longest_element(W)
     s1 = gen(W, 1);
@@ -2690,7 +2750,7 @@ end
 
   # ─── E6 maximal parabolic (benchmark sanity) ───────────────────
   @testset "E6 right coset reps by {2,3,4,5,6}" begin
-    W = weyl_group(TypeE{6})
+    W = weyl_group(TypeE(6))
     # Remove node 1: W/W_{2..6} ≅ E6/P1, |cosets| = dim(E6 27-rep) = 27
     reps = right_coset_reps(W, [2, 3, 4, 5, 6])
     @test length(reps) == 27
@@ -2702,7 +2762,7 @@ end
   end
 
   @testset "E8 maximal parabolic by {1,2,3,4,5,6,7}" begin
-    W = weyl_group(TypeE{8})
+    W = weyl_group(TypeE(8))
     # Remove node 8 (rightmost leaf): subdiagram is E7.
     # |W(E8)| / |W(E7)| = 696_729_600 / 2_903_040 = 240
     reps = right_coset_reps(W, [1, 2, 3, 4, 5, 6, 7])
@@ -2726,13 +2786,13 @@ end
   # ─── dual∘dual = id ────────────────────────────────────────────────
   @testset "dual involution" begin
     for (DT, R, coords) in [
-      (TypeA{2}, 2, [1, 0]),
-      (TypeA{2}, 2, [2, 1]),
-      (TypeA{3}, 3, [1, 0, 1]),
-      (TypeB{3}, 3, [1, 0, 0]),
-      (TypeB{3}, 3, [0, 1, 1]),
-      (TypeC{3}, 3, [1, 0, 0]),
-      (TypeD{4}, 4, [1, 0, 0, 0]),
+      (TypeA(2), 2, [1, 0]),
+      (TypeA(2), 2, [2, 1]),
+      (TypeA(3), 3, [1, 0, 1]),
+      (TypeB(3), 3, [1, 0, 0]),
+      (TypeB(3), 3, [0, 1, 1]),
+      (TypeC(3), 3, [1, 0, 0]),
+      (TypeD(4), 4, [1, 0, 0, 0]),
       (TypeG2, 2, [1, 0]),
       (TypeG2, 2, [0, 1]),
       (TypeF4, 4, [1, 0, 0, 0]),
@@ -2747,16 +2807,16 @@ end
   # ─── degree(V) = sum(values(freudenthal_formula(λ))) ───────────────
   @testset "degree equals Freudenthal sum" begin
     for (DT, coords) in [
-      (TypeA{1}, [5]),
-      (TypeA{2}, [1, 0]),
-      (TypeA{2}, [2, 1]),
-      (TypeA{3}, [1, 0, 0]),
-      (TypeA{3}, [1, 1, 0]),
-      (TypeB{3}, [0, 0, 1]),
-      (TypeC{3}, [1, 0, 0]),
-      (TypeD{4}, [0, 1, 0, 0]),
+      (TypeA(1), [5]),
+      (TypeA(2), [1, 0]),
+      (TypeA(2), [2, 1]),
+      (TypeA(3), [1, 0, 0]),
+      (TypeA(3), [1, 1, 0]),
+      (TypeB(3), [0, 0, 1]),
+      (TypeC(3), [1, 0, 0]),
+      (TypeD(4), [0, 1, 0, 0]),
       (TypeG2, [0, 1]),
-      (TypeE{6}, [1, 0, 0, 0, 0, 0]),
+      (TypeE(6), [1, 0, 0, 0, 0, 0]),
     ]
       λ = WeightLatticeElem(DT, coords)
       @test degree(λ) == sum(values(freudenthal_formula(λ)))
@@ -2766,10 +2826,10 @@ end
   # ─── Tensor associativity (U⊗V)⊗W = U⊗(V⊗W) ─────────────────────
   @testset "tensor associativity" begin
     for (DT, a, b, c) in [
-      (TypeA{2}, [1, 0], [0, 1], [1, 0]),
-      (TypeA{2}, [1, 1], [1, 0], [0, 1]),
-      (TypeA{3}, [1, 0, 0], [0, 1, 0], [0, 0, 1]),
-      (TypeB{2}, [1, 0], [0, 1], [1, 0]),
+      (TypeA(2), [1, 0], [0, 1], [1, 0]),
+      (TypeA(2), [1, 1], [1, 0], [0, 1]),
+      (TypeA(3), [1, 0, 0], [0, 1, 0], [0, 0, 1]),
+      (TypeB(2), [1, 0], [0, 1], [1, 0]),
       (TypeG2, [1, 0], [0, 1], [1, 0]),
     ]
       U = WeylCharacter(WeightLatticeElem(DT, a))
@@ -2783,13 +2843,13 @@ end
   # For V of dim d: Σ_k degree(Sym^k(V)) x^k = 1/(1-x)^d
   # Check that degree(Sym^k(V)) + degree(⋀^k(V)) matches known formula
   @testset "Sym + exterior dimension identity" begin
-    ω1_A2 = fundamental_weight(TypeA{2}, 1)  # dim 3
+    ω1_A2 = fundamental_weight(TypeA(2), 1)  # dim 3
     V = WeylCharacter(ω1_A2)
     # Sym^2(3) = 6, ⋀^2(3) = 3
     @test degree(symmetric_power(V, 2)) == 6
     @test degree(exterior_power(V, 2)) == 3
 
-    ω1_B3 = fundamental_weight(TypeB{3}, 1)  # dim 7
+    ω1_B3 = fundamental_weight(TypeB(3), 1)  # dim 7
     V7 = WeylCharacter(ω1_B3)
     # Sym^2(7) = 28, ⋀^2(7) = 21
     @test degree(symmetric_power(V7, 2)) == 28
@@ -2806,8 +2866,8 @@ end
 
   # ─── degree(V::WeylCharacter) works for virtual characters ────────
   @testset "degree of virtual character" begin
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     V1 = WeylCharacter(ω1)
     V2 = WeylCharacter(ω2)
     @test degree(V1 - V2) == 0         # 3 - 3 = 0
@@ -2818,16 +2878,16 @@ end
     @test degree(V1 - V1) == 0
 
     # A2: V(ω1+ω2) = adjoint (8), V(2ω1) = Sym² (6)
-    adj = WeylCharacter(WeightLatticeElem(TypeA{2}, [1, 1]))
-    sym2 = WeylCharacter(WeightLatticeElem(TypeA{2}, [2, 0]))
+    adj = WeylCharacter(WeightLatticeElem(TypeA(2), [1, 1]))
+    sym2 = WeylCharacter(WeightLatticeElem(TypeA(2), [2, 0]))
     @test degree(adj - sym2) == 2           # 8 - 6 = 2
     @test degree(sym2 - adj) == -2          # 6 - 8 = -2
     @test degree(adj - sym2 + V1) == 5      # 2 + 3 = 5
     @test degree(3 * adj - 2 * sym2) == 12  # 24 - 12 = 12
 
     # B2: V(ω1)=5, V(ω2)=4, V(ω1+ω2)=16, V(2ω1)=14
-    b2ω1 = fundamental_weight(TypeB{2}, 1)
-    b2ω2 = fundamental_weight(TypeB{2}, 2)
+    b2ω1 = fundamental_weight(TypeB(2), 1)
+    b2ω2 = fundamental_weight(TypeB(2), 2)
     W1 = WeylCharacter(b2ω1)   # dim 5
     W2 = WeylCharacter(b2ω2)   # dim 4
     @test degree(W1 - W2) == 1             # 5 - 4 = 1
@@ -2846,7 +2906,7 @@ end
     # Newton identity: ψ2(V) = Sym²(V) - ⋀²(V) is a virtual character with
     # degree = dim Sym²(V) - dim ⋀²(V)
     ψ2_raw = adams_operator(ω1, 2)
-    ψ2 = character_from_weights(TypeA{2}, ψ2_raw)
+    ψ2 = character_from_weights(TypeA(2), ψ2_raw)
     @test degree(ψ2) == degree(Sym(2, ω1)) - degree(⋀(2, ω1))  # 6 - 3 = 3
     @test degree(ψ2) == 3
 
@@ -2868,7 +2928,7 @@ end
 @testset "Product-type characters extended" begin
   # ─── A2 × B2 (rank 4) ────────────────────────────────────────────
   @testset "A2 × B2" begin
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeB{2}}}
+    PT = ProductDynkinType(TypeA(2), TypeB(2))
     ω = [fundamental_weight(PT, i) for i in 1:4]
 
     # Each fundamental weight lives in one factor
@@ -2913,7 +2973,7 @@ end
 
   # ─── A1 × A1 (simplest product) ─────────────────────────────────
   @testset "A1 × A1" begin
-    PT = ProductDynkinType{Tuple{TypeA{1},TypeA{1}}}
+    PT = ProductDynkinType(TypeA(1), TypeA(1))
     ω1 = fundamental_weight(PT, 1)
     ω2 = fundamental_weight(PT, 2)
 
@@ -2940,7 +3000,7 @@ end
 
   # ─── A2 × A2 × A2 (three factors) ───────────────────────────────
   @testset "A2 × A2 × A2" begin
-    PT = ProductDynkinType{Tuple{TypeA{2},TypeA{2},TypeA{2}}}
+    PT = ProductDynkinType(TypeA(2), TypeA(2), TypeA(2))
     ω = [fundamental_weight(PT, i) for i in 1:6]
 
     # Each A2 has 2 fundamental weights with dim 3
@@ -2959,9 +3019,9 @@ end
 
     # Cartan matrix is block diagonal 6×6
     C = cartan_matrix(PT)
-    @test C[1:2, 1:2] == cartan_matrix(TypeA{2})
-    @test C[3:4, 3:4] == cartan_matrix(TypeA{2})
-    @test C[5:6, 5:6] == cartan_matrix(TypeA{2})
+    @test C[1:2, 1:2] == cartan_matrix(TypeA(2))
+    @test C[3:4, 3:4] == cartan_matrix(TypeA(2))
+    @test C[5:6, 5:6] == cartan_matrix(TypeA(2))
     @test C[1:2, 3:6] == zeros(Int, 2, 4)
 
     # rank and positive root count
@@ -2971,7 +3031,7 @@ end
 
   # ─── A3 × G2 ─────────────────────────────────────────────────────
   @testset "A3 × G2" begin
-    PT = ProductDynkinType{Tuple{TypeA{3},TypeG2}}
+    PT = ProductDynkinType(TypeA(3), TypeG2)
     ω = [fundamental_weight(PT, i) for i in 1:5]
 
     @test degree(ω[1]) == 4    # A3 standard
@@ -2993,19 +3053,19 @@ end
     end
 
     # dimension: rank + 2*n_pos
-    @test dimension(PT) == dimension(TypeA{3}) + dimension(TypeG2)
+    @test dimension(PT) == dimension(TypeA(3)) + dimension(TypeG2)
   end
 
   # ─── character_from_weights round-trip ──────────────────────────
   @testset "character_from_weights round-trip" begin
     # For each irreducible, reconstruct from freudenthal_formula
     for (DT, coords) in [
-      (TypeA{2}, [1, 0]),
-      (TypeA{2}, [1, 1]),
-      (TypeA{3}, [1, 0, 0]),
-      (TypeB{3}, [0, 0, 1]),
+      (TypeA(2), [1, 0]),
+      (TypeA(2), [1, 1]),
+      (TypeA(3), [1, 0, 0]),
+      (TypeB(3), [0, 0, 1]),
       (TypeG2, [1, 0]),
-      (TypeE{6}, [1, 0, 0, 0, 0, 0]),   # minuscule: ties in height exist
+      (TypeE(6), [1, 0, 0, 0, 0, 0]),   # minuscule: ties in height exist
     ]
       λ = WeightLatticeElem(DT, coords)
       ff = freudenthal_formula(λ)
@@ -3014,26 +3074,26 @@ end
     end
 
     # Multi-irreducible: V(ω1) ⊕ V(ω2) in A2
-    ω1 = fundamental_weight(TypeA{2}, 1)
-    ω2 = fundamental_weight(TypeA{2}, 2)
+    ω1 = fundamental_weight(TypeA(2), 1)
+    ω2 = fundamental_weight(TypeA(2), 2)
     ff1 = freudenthal_formula(ω1)
     ff2 = freudenthal_formula(ω2)
     combined = merge(+, ff1, ff2)
-    result = character_from_weights(TypeA{2}, combined)
+    result = character_from_weights(TypeA(2), combined)
     @test result == WeylCharacter(ω1) + WeylCharacter(ω2)
   end
 end
 
 @testset "parse_dynkin_type" begin
-  @test parse_dynkin_type("A3") === TypeA{3}
-  @test parse_dynkin_type("B4") === TypeB{4}
+  @test parse_dynkin_type("A3") === TypeA(3)
+  @test parse_dynkin_type("B4") === TypeB(4)
   @test parse_dynkin_type("G2") === TypeG2
   @test parse_dynkin_type("F4") === TypeF4
-  @test parse_dynkin_type("E6") === TypeE{6}
-  @test parse_dynkin_type("A2xB3") === ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
-  @test parse_dynkin_type("A2×B3") === ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}
-  @test parse_dynkin_type(" A3 ") === TypeA{3}
-  @test parse_dynkin_type("a3") === TypeA{3}
+  @test parse_dynkin_type("E6") === TypeE(6)
+  @test parse_dynkin_type("A2xB3") === ProductDynkinType(TypeA(2), TypeB(3))
+  @test parse_dynkin_type("A2×B3") === ProductDynkinType(TypeA(2), TypeB(3))
+  @test parse_dynkin_type(" A3 ") === TypeA(3)
+  @test parse_dynkin_type("a3") === TypeA(3)
 
   @testset "malformed input" begin
     @test_throws ArgumentError parse_dynkin_type("")
@@ -3046,72 +3106,68 @@ end
     @test_throws ArgumentError parse_dynkin_type("A2xxB3")
   end
 
-  @testset "rank bounds agree with the type system" begin
-    # the bounds are check_dynkin_type's, so the parser accepts exactly the
-    # labels naming a type this package is willing to work with
+  @testset "rank bounds agree with the constructors" begin
     for label in ("A0", "B1", "C1", "D2", "E5", "E9", "F3", "G3")
       @test_throws ArgumentError parse_dynkin_type(label)
     end
-    @test parse_dynkin_type("A1") === TypeA{1}
-    @test parse_dynkin_type("D3") === TypeD{3}   # the same diagram as A3
+    @test parse_dynkin_type("A1") === TypeA(1)
+    @test parse_dynkin_type("D3") === TypeD(3)   # the same diagram as A3
   end
 end
 @testset "Sub-diagrams" begin
   @testset "sub_dynkin_type" begin
     # removing an end node of a path shortens it, a gap splits the diagram
-    @test sub_dynkin_type(TypeA{5}, [2, 3, 4, 5]) === TypeA{4}
-    @test sub_dynkin_type(TypeA{5}, 1:5) === TypeA{5}
-    @test sub_dynkin_type(TypeA{5}, [1, 2, 4, 5]) ===
-      ProductDynkinType{Tuple{TypeA{2},TypeA{2}}}
-    @test sub_dynkin_type(TypeD{6}, [5, 6]) ===
-      ProductDynkinType{Tuple{TypeA{1},TypeA{1}}}
+    @test sub_dynkin_type(TypeA(5), [2, 3, 4, 5]) === TypeA(4)
+    @test sub_dynkin_type(TypeA(5), 1:5) === TypeA(5)
+    @test sub_dynkin_type(TypeA(5), [1, 2, 4, 5]) ===
+      ProductDynkinType(TypeA(2), TypeA(2))
+    @test sub_dynkin_type(TypeD(6), [5, 6]) ===
+      ProductDynkinType(TypeA(1), TypeA(1))
     # the classical Levi factors of E8
-    @test sub_dynkin_type(TypeE{8}, [1, 2, 3, 4, 5, 6, 7]) === TypeE{7}
-    @test sub_dynkin_type(TypeE{8}, [2, 3, 4, 5, 6, 7, 8]) === TypeD{7}
-    @test sub_dynkin_type(TypeE{8}, [1, 3, 4, 5, 6, 7, 8]) === TypeA{7}
-    @test sub_dynkin_type(TypeE{6}, [1, 2, 3, 4, 5]) === TypeD{5}
+    @test sub_dynkin_type(TypeE(8), [1, 2, 3, 4, 5, 6, 7]) === TypeE(7)
+    @test sub_dynkin_type(TypeE(8), [2, 3, 4, 5, 6, 7, 8]) === TypeD(7)
+    @test sub_dynkin_type(TypeE(8), [1, 3, 4, 5, 6, 7, 8]) === TypeA(7)
+    @test sub_dynkin_type(TypeE(6), [1, 2, 3, 4, 5]) === TypeD(5)
     # B and C are told apart by the direction of the double bond
-    @test sub_dynkin_type(TypeB{5}, [2, 3, 4, 5]) === TypeB{4}
-    @test sub_dynkin_type(TypeC{5}, [2, 3, 4, 5]) === TypeC{4}
-    @test sub_dynkin_type(TypeB{4}, [3, 4]) === TypeB{2}
-    @test sub_dynkin_type(TypeC{4}, [3, 4]) === TypeC{2}
+    @test sub_dynkin_type(TypeB(5), [2, 3, 4, 5]) === TypeB(4)
+    @test sub_dynkin_type(TypeC(5), [2, 3, 4, 5]) === TypeC(4)
+    @test sub_dynkin_type(TypeB(4), [3, 4]) === TypeB(2)
+    @test sub_dynkin_type(TypeC(4), [3, 4]) === TypeC(2)
     # F4 keeps its double bond in the middle and loses it at the ends
     @test sub_dynkin_type(TypeF4, 1:4) === TypeF4
-    @test sub_dynkin_type(TypeF4, [2, 3]) === TypeB{2}
-    @test sub_dynkin_type(TypeF4, [1, 2]) === TypeA{2}
+    @test sub_dynkin_type(TypeF4, [2, 3]) === TypeB(2)
+    @test sub_dynkin_type(TypeF4, [1, 2]) === TypeA(2)
     @test sub_dynkin_type(TypeG2, [1, 2]) === TypeG2
-    @test sub_dynkin_type(TypeG2, [1]) === TypeA{1}
+    @test sub_dynkin_type(TypeG2, [1]) === TypeA(1)
     # a disconnected ambient diagram
-    @test sub_dynkin_type(ProductDynkinType{Tuple{TypeA{2},TypeB{3}}}, [1, 3, 4, 5]) ===
-      ProductDynkinType{Tuple{TypeA{1},TypeB{3}}}
+    @test sub_dynkin_type(ProductDynkinType(TypeA(2), TypeB(3)), [1, 3, 4, 5]) ===
+      ProductDynkinType(TypeA(1), TypeB(3))
 
-    # an instance may stand in for the type
-    @test sub_dynkin_type(TypeA{5}(), [2, 3, 4, 5]) === TypeA{4}
-    @test sub_dynkin_ordering(TypeD{4}(), [2, 3, 4]) == [3, 2, 4]
+    @test sub_dynkin_ordering(TypeD(4), [2, 3, 4]) == [3, 2, 4]
 
-    @test_throws ArgumentError sub_dynkin_type(TypeA{3}, Int[])
-    @test_throws ArgumentError sub_dynkin_type(TypeA{3}, [1, 1])
-    @test_throws ArgumentError sub_dynkin_type(TypeA{3}, [4])
-    @test_throws ArgumentError sub_dynkin_type(TypeA{3}, [0])
+    @test_throws ArgumentError sub_dynkin_type(TypeA(3), Int[])
+    @test_throws ArgumentError sub_dynkin_type(TypeA(3), [1, 1])
+    @test_throws ArgumentError sub_dynkin_type(TypeA(3), [4])
+    @test_throws ArgumentError sub_dynkin_type(TypeA(3), [0])
   end
 
   @testset "sub_dynkin_ordering" begin
     # the ordering names the vertices in the sub-diagram's own Bourbaki order, so
     # permuting the ambient Cartan matrix by it gives the sub-diagram's Cartan matrix
     for (DT, vertices) in [
-      (TypeA{5}, [2, 3, 4, 5]),
-      (TypeA{5}, [1, 2, 4, 5]),
-      (TypeE{8}, [1, 2, 3, 4, 5, 6, 7]),
-      (TypeE{8}, [2, 3, 4, 5, 6, 7, 8]),
-      (TypeE{6}, [1, 2, 3, 4, 5]),
-      (TypeD{6}, 1:6),
-      (TypeD{5}, [2, 3, 4, 5]),
-      (TypeD{4}, [2, 3, 4]),
+      (TypeA(5), [2, 3, 4, 5]),
+      (TypeA(5), [1, 2, 4, 5]),
+      (TypeE(8), [1, 2, 3, 4, 5, 6, 7]),
+      (TypeE(8), [2, 3, 4, 5, 6, 7, 8]),
+      (TypeE(6), [1, 2, 3, 4, 5]),
+      (TypeD(6), 1:6),
+      (TypeD(5), [2, 3, 4, 5]),
+      (TypeD(4), [2, 3, 4]),
       (TypeF4, 1:4),
-      (TypeB{5}, [2, 3, 4, 5]),
-      (TypeC{5}, [2, 3, 4, 5]),
+      (TypeB(5), [2, 3, 4, 5]),
+      (TypeC(5), [2, 3, 4, 5]),
       (TypeG2, [1, 2]),
-      (TypeD{6}, [5, 6]),
+      (TypeD(6), [5, 6]),
     ]
       sub, ordering = sub_dynkin_type_with_ordering(DT, vertices)
       @test sort(ordering) == sort(collect(vertices))
@@ -3121,7 +3177,7 @@ end
   end
 
   @testset "the whole diagram is a sub-diagram of itself" begin
-    for DT in (TypeA{4}, TypeB{4}, TypeC{4}, TypeD{5}, TypeE{6}, TypeF4, TypeG2)
+    for DT in (TypeA(4), TypeB(4), TypeC(4), TypeD(5), TypeE(6), TypeF4, TypeG2)
       @test sub_dynkin_type(DT, 1:rank(DT)) === DT
       @test sub_dynkin_ordering(DT, 1:rank(DT)) == collect(1:rank(DT))
     end
@@ -3133,10 +3189,17 @@ end
     # isolation rather than as part of a bigger diagram, and a rank-2 component
     # whose bond runs the opposite way to the convention cartan_matrix uses
     @test_throws ArgumentError Semisimple._classify_cartan_matrix([2 -1 0; -1 2 -1])
-    @test Semisimple._classify_cartan_matrix([2 -1; -2 2]) == ([(:B, 2)], [1, 2])
-    @test Semisimple._classify_cartan_matrix([2 -2; -1 2]) == ([(:C, 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -1; -2 2]) == ([('B', 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -2; -1 2]) == ([('C', 2)], [1, 2])
     # G2 either way round; the ordering always names the short-root vertex first
-    @test Semisimple._classify_cartan_matrix([2 -3; -1 2]) == ([(:G, 2)], [1, 2])
-    @test Semisimple._classify_cartan_matrix([2 -1; -3 2]) == ([(:G, 2)], [2, 1])
+    @test Semisimple._classify_cartan_matrix([2 -3; -1 2]) == ([('G', 2)], [1, 2])
+    @test Semisimple._classify_cartan_matrix([2 -1; -3 2]) == ([('G', 2)], [2, 1])
+    # not of finite type: a quadruple bond, and a vertex with arms of lengths 1, 3 and 3
+    @test_throws ErrorException Semisimple._classify_cartan_matrix([2 -4; -1 2])
+    star = [2 * (i == j) for i in 1:8, j in 1:8]
+    for (a, b) in [(1, 2), (1, 3), (3, 4), (4, 5), (1, 6), (6, 7), (7, 8)]
+      star[a, b] = star[b, a] = -1
+    end
+    @test_throws ErrorException Semisimple._classify_cartan_matrix(star)
   end
 end

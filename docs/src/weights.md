@@ -12,13 +12,13 @@ from a coefficient vector using `WeightLatticeElem`:
 ```jldoctest weights
 julia> using Semisimple
 
-julia> ω1 = fundamental_weight(TypeA{3}, 1)
+julia> ω1 = fundamental_weight(TypeA(3), 1)
 ω1
 
-julia> ω2 = fundamental_weight(TypeA{3}, 2)
+julia> ω2 = fundamental_weight(TypeA(3), 2)
 ω2
 
-julia> ω3 = fundamental_weight(TypeA{3}, 3)
+julia> ω3 = fundamental_weight(TypeA(3), 3)
 ω3
 
 julia> ω1 + ω2
@@ -27,15 +27,15 @@ julia> ω1 + ω2
 julia> 2 * ω1
 2ω1
 
-julia> WeightLatticeElem(TypeA{3}, [3, 1, 0])
+julia> WeightLatticeElem(TypeA(3), [3, 1, 0])
 3ω1 + ω2
 ```
 
 ### All fundamental weights
 
 ```jldoctest weights
-julia> fundamental_weights(TypeA{3})
-3-element Vector{WeightLatticeElem{TypeA{3}, 3}}:
+julia> fundamental_weights(TypeA(3))
+3-element Vector{WeightLatticeElem}:
  ω1
  ω2
  ω3
@@ -46,7 +46,7 @@ julia> fundamental_weights(TypeA{3})
 The Weyl vector ``\rho = \omega_1 + \cdots + \omega_r``:
 
 ```jldoctest weights
-julia> weyl_vector(TypeA{3})
+julia> weyl_vector(TypeA(3))
 ω1 + ω2 + ω3
 ```
 
@@ -86,8 +86,8 @@ default for all `WeightLatticeElem` and `RootSpaceElem` output:
 julia> compact_display!(true)
 true
 
-julia> fundamental_weights(TypeA{3})
-3-element Vector{WeightLatticeElem{TypeA{3}, 3}}:
+julia> fundamental_weights(TypeA(3))
+3-element Vector{WeightLatticeElem}:
  A3[1,0,0]
  A3[0,1,0]
  A3[0,0,1]
@@ -118,7 +118,7 @@ false
 Every weight is Weyl-conjugate to a unique dominant weight:
 
 ```jldoctest weights
-julia> w = WeightLatticeElem(TypeA{3}, [-1, 2, 0]);
+julia> w = WeightLatticeElem(TypeA(3), [-1, 2, 0]);
 
 julia> is_dominant(w)
 false
@@ -162,12 +162,12 @@ is an integer. The inner product ``(\alpha, \lambda)`` below is
 of non-simply-laced types:
 
 ```jldoctest weights
-julia> RS_B2 = RootSystem(TypeB{2});
+julia> RS_B2 = RootSystem(TypeB(2));
 
-julia> coroot_pairing(fundamental_weight(TypeB{2}, 1), simple_coroots(RS_B2)[1])
+julia> coroot_pairing(fundamental_weight(TypeB(2), 1), simple_coroots(RS_B2)[1])
 1
 
-julia> dot(simple_root(RS_B2, 1), fundamental_weight(TypeB{2}, 1))
+julia> dot(simple_root(RS_B2, 1), fundamental_weight(TypeB(2), 1))
 2//1
 ```
 
@@ -181,13 +181,13 @@ Pairing of roots and weights, ``\langle \alpha^\vee, \lambda \rangle``,
 and the weight-space inner product:
 
 ```jldoctest weights
-julia> RS = RootSystem(TypeA{2});
+julia> RS = RootSystem(TypeA(2));
 
 julia> α1 = simple_root(RS, 1);
 
-julia> ω1 = fundamental_weight(TypeA{2}, 1);
+julia> ω1 = fundamental_weight(TypeA(2), 1);
 
-julia> ω2 = fundamental_weight(TypeA{2}, 2);
+julia> ω2 = fundamental_weight(TypeA(2), 2);
 
 julia> dot(α1, ω1)   # simple-coroot pairing equals 1
 1//1
@@ -215,7 +215,7 @@ Convert between them:
 julia> α1_as_weight = WeightLatticeElem(simple_root(RS, 1))
 2ω1 - ω2
 
-julia> ρ_as_root = RootSpaceElem(weyl_vector(TypeA{2}))
+julia> ρ_as_root = RootSpaceElem(weyl_vector(TypeA(2)))
 α1 + α2
 ```
 

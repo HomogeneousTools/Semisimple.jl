@@ -5,8 +5,7 @@
 A Julia package for computations with finite-dimensional complex semisimple
 Lie algebras via their root data: root systems, Weyl groups, weight lattices,
 and highest-weight representation-theoretic operations.
-It is heavily optimized and uses Julia's type system to specialize many finite
-root-data computations.
+It is heavily optimized, and computes the data of every Dynkin type only once.
 
 ```@raw html
 <p><a href="Semisimple.jl.pdf">Download the PDF manual</a>.</p>
@@ -14,9 +13,9 @@ root-data computations.
 
 ## Features
 
-- **Dynkin types** — Type-level classification (`TypeA{N}`, `TypeB{N}`, …, `TypeG2`, products) with text Dynkin diagrams
-- **Cartan matrices** — Compile-time `@generated` Cartan matrices, symmetrisers, bilinear forms
-- **Root systems** — Positive roots, coroots, reflection tables (immutable singletons)
+- **Dynkin types** — Classification (`TypeA(N)`, `TypeB(N)`, …, `TypeG2`, products) with text Dynkin diagrams
+- **Cartan matrices** — Cartan matrices, symmetrisers, bilinear forms
+- **Root systems** — Positive roots, coroots, reflection tables
 - **Weight lattice** — Fundamental weights, Weyl vector, dominance, conjugation
 - **Weyl groups** — Reduced words, multiplication via reflection tables, orbits, dimension formula
 - **Characters** — Weyl characters (representation ring), Freudenthal formula, Brauer–Klimyk
@@ -46,7 +45,7 @@ The installed version is also available programmatically as
 ```jldoctest quickstart
 julia> using Semisimple
 
-julia> ω1 = fundamental_weight(TypeA{3}, 1)
+julia> ω1 = fundamental_weight(TypeA(3), 1)
 ω1
 
 julia> degree(ω1)   # dimension of the standard representation
@@ -60,7 +59,7 @@ A3(2, 0, 0) + A3(0, 1, 0)
 julia> Sym(2, V) + ⋀(2, V) == V * V   # Newton identity
 true
 
-julia> length(weyl_orbit(TypeA{3}, ω1))
+julia> length(weyl_orbit(ω1))
 4
 ```
 
